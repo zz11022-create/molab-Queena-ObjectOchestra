@@ -74,7 +74,6 @@ Beyond class material: object cut-out with Apple's Vision framework (`VNGenerate
 
 **Design references**
 - Viola the Bird (Google Arts & Culture) for "fixed positions, play by sliding".
-- Culet (classmate Olivia Qiu's project, [repo](https://github.com/OliviaQiu779/molab-olivia-live-activity)) for type scale, radii and spacing values.
 - Apple's Liquid Glass guidelines.
 
 **AI use** (per the course AI statement)
