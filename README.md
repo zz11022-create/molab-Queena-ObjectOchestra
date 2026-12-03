@@ -78,5 +78,6 @@ Beyond class material: object cut-out with Apple's Vision framework (`VNGenerate
 - Apple's Liquid Glass guidelines.
 
 **AI use** (per the course AI statement)
-- ChatGPT: first draft of the PRD and the original starter code.
-- Claude (Anthropic): PRD revision, code review and rewrites (audio engine, Play/Draw interaction, Liquid Glass styling, AudioKit and @Observable migration), app icon generation, design mockups. All AI-written code was read, built and tested on device by me; design decisions were mine.
+- ChatGPT: first draft of the PRD.
+- Claude (Anthropic): Code review and rewrites (audio engine, Play/Draw interaction, Liquid Glass styling, AudioKit and @Observable migration.
+- All AI-written code was read, built and tested on device by me; design decisions were mine.
