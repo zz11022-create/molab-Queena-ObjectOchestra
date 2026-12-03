@@ -1,43 +1,43 @@
 import Foundation
 
-/// One real-world object turned into an instrument.
+/// 一个变成乐器的真实物品。
 struct SoundObject: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var name: String
     var colorIndex: Int
-    /// For user objects: a file in Documents/Media. For demo objects: an image name in Assets (optional).
+    /// 用户物品：Documents/Media 里的文件名。Demo 物品：Assets 里的图片名（可选）。
     var photoFile: String?
-    /// For user objects: a file in Documents/Media. For demo objects: a file in the app bundle.
+    /// 用户物品：Documents/Media 里的文件名。Demo 物品：App 包里的文件名。
     var soundFile: String
-    /// SF Symbol shown when there is no photo (demo placeholders).
+    /// 没有照片时显示的 SF Symbol 图标（Demo 占位用）。
     var symbol: String = "waveform"
     var isBundled: Bool = false
 
-    /// Cut-out photos are saved as transparent PNGs, so the file name tells us which kind it is.
+    /// 抠图照片存成透明 PNG，所以看文件名后缀就知道是哪种。
     var isCutout: Bool { photoFile?.lowercased().hasSuffix(".png") == true }
 }
 
-/// A position on the Draw canvas, normalized to 0...1 in both directions.
+/// Draw 画布上的一个位置，横竖两个方向都归一化到 0...1。
 struct NormalizedPoint: Codable, Hashable {
     var x: Double
     var y: Double
 }
 
-/// One note on the Draw grid. `pitchIndex` 0 is the lowest pentatonic note, 4 the highest.
+/// Draw 网格上的一个音。`pitchIndex` 为 0 是五声音阶最低音，4 是最高音。
 struct Note: Codable, Hashable {
     var step: Int
     var pitchIndex: Int
 }
 
-/// A line drawn with one object as the brush.
+/// 用某个物品当画笔画出的一条线。
 struct Stroke: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var objectID: UUID
     var points: [NormalizedPoint]
     var notes: [Note]
 
-    /// Turns a hand-drawn line into notes: one note per step column the line passes through,
-    /// at the pitch row closest to the line's average height in that column.
+    /// 把手画的线变成音符：线经过的每一列（节拍）对应一个音，
+    /// 音高取这一列里最接近线平均高度的那一行。
     static func snap(_ points: [NormalizedPoint]) -> [Note] {
         let dense = densify(points)
         var heightsByStep: [Int: [Double]] = [:]
@@ -53,7 +53,7 @@ struct Stroke: Identifiable, Codable, Hashable {
         }
     }
 
-    /// Fills gaps between points so a fast swipe doesn't skip step columns.
+    /// 在点和点之间补点，这样快速划过时也不会跳过某一列。
     private static func densify(_ points: [NormalizedPoint]) -> [NormalizedPoint] {
         guard points.count > 1 else { return points }
         var result: [NormalizedPoint] = [points[0]]
@@ -70,8 +70,8 @@ struct Stroke: Identifiable, Codable, Hashable {
         return result
     }
 
-    /// Builds strokes from notes (used for the pre-drawn demo melody).
-    /// Notes on neighbouring steps are joined into one line; gaps start a new stroke.
+    /// 用音符反过来生成线条（用于 Demo 里预先画好的旋律）。
+    /// 相邻节拍上的音连成一条线；中间有空档就另起一条。
     static func fromNotes(objectID: UUID, notes: [Note]) -> [Stroke] {
         var groups: [[Note]] = []
         for note in notes.sorted(by: { $0.step < $1.step }) {
@@ -100,16 +100,16 @@ struct Orchestra: Identifiable, Codable {
     var strokes: [Stroke] = []
     var isDemo: Bool = false
 
-    // MARK: Music rules
+    // MARK: 音乐规则
 
     static let maxObjects = 4
-    /// One loop = 16 eighth-note steps (2 bars).
+    /// 一个循环 = 16 个八分音符节拍（2 小节）。
     static let steps = 16
-    /// Major pentatonic, in semitones above the original recording.
+    /// 大调五声音阶，数值是比原始录音高几个半音。
     static let pentatonic = [0, 2, 4, 7, 9]
     static var pitchCount: Int { pentatonic.count }
     static let bpm = 90.0
-    /// Length of one eighth-note step in seconds.
+    /// 一个八分音符节拍的时长（秒）。
     static var stepDuration: Double { 60.0 / bpm / 2.0 }
 
     // MARK: Demo
@@ -120,9 +120,9 @@ struct Orchestra: Identifiable, Codable {
     private static let bookID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!
     private static let spoonID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A4")!
 
-    /// The demo orchestra. To use real photos, add images named demo_cup, demo_keys,
-    /// demo_book and demo_spoon to Assets.xcassets; until then a symbol is shown.
-    /// Replace the WAV files in Resources with real recordings using the same names.
+    /// Demo 乐团。想换成真实照片，就在 Assets.xcassets 里加名为 demo_cup、demo_keys、
+    /// demo_book、demo_spoon 的图片；在那之前显示图标。
+    /// 用同名的真实录音替换 Resources 里的 WAV 文件即可。
     static var demo: Orchestra {
         Orchestra(
             id: demoID,

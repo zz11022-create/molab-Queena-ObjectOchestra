@@ -1,8 +1,8 @@
 import SwiftUI
 import Pow
 
-/// Draw mode: pick an object as a brush and draw. Left to right is time, top to bottom is pitch.
-/// Lines snap to 16 steps and 5 pentatonic notes, so every drawing plays in time and in tune.
+/// Draw 模式：选一个物品当画笔来画。从左到右是时间，从上到下是音高。
+/// 线条会吸附到 16 个节拍和 5 个五声音阶音上，所以画什么都在拍子上、都不走调。
 struct DrawView: View {
     let orchestra: Orchestra
     var clock: LoopClock
@@ -29,7 +29,7 @@ struct DrawView: View {
         }
     }
 
-    // MARK: Canvas card
+    // MARK: 画布卡片
 
     private var canvasCard: some View {
         VStack(spacing: 10) {
@@ -64,7 +64,7 @@ struct DrawView: View {
         }
         .padding(20)
         .frostedCard(radius: 36)
-        // Pow: a light sweeps across the card every time the loop comes round.
+        // Pow：循环每绕回开头一次，一道光扫过卡片。
         .changeEffect(.shine(duration: 0.9), value: clock.loopCount)
     }
 
@@ -117,7 +117,7 @@ struct DrawView: View {
     }
 
     private func drawGrid(in context: inout GraphicsContext, size: CGSize) {
-        // Pitch rows: dotted white lines that read on frosted glass.
+        // 音高行：白色虚线，在磨砂玻璃上看得清。
         for row in 0..<Orchestra.pitchCount {
             let y = size.height * (CGFloat(row) + 0.5) / CGFloat(Orchestra.pitchCount)
             var path = Path()
@@ -125,7 +125,7 @@ struct DrawView: View {
             path.addLine(to: CGPoint(x: size.width, y: y))
             context.stroke(path, with: .color(.white.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [2, 5]))
         }
-        // Bar lines every 4 steps; the middle one (between bar 1 and bar 2) is stronger.
+        // 每 4 拍一条小节线；中间那条（第 1 和第 2 小节之间）更明显。
         for step in stride(from: 4, to: Orchestra.steps, by: 4) {
             let x = size.width * CGFloat(step) / CGFloat(Orchestra.steps)
             var path = Path()
@@ -140,7 +140,7 @@ struct DrawView: View {
         let color = Palette.deep(object.colorIndex)
         drawLine(stroke.points, color: color, in: &context, size: size)
 
-        // Small dots where the line was snapped to notes; they glow when the playhead passes.
+        // 线吸附到音符的位置显示小圆点；播放线经过时会发光。
         for note in stroke.notes {
             let rect = cellRect(step: note.step, pitchIndex: note.pitchIndex, size: size)
             let center = CGPoint(x: rect.midX, y: rect.midY)
@@ -169,7 +169,7 @@ struct DrawView: View {
         }
         path.addLines(mapped)
 
-        // A soft white halo under a solid core reads like an airbrushed stroke on glass.
+        // 柔和的白色光晕加实心线芯，看起来像在玻璃上喷枪画出的笔触。
         var halo = context
         halo.addFilter(.blur(radius: 5))
         halo.stroke(path, with: .color(.white.opacity(0.6)),
@@ -185,7 +185,7 @@ struct DrawView: View {
         context.fill(Path(roundedRect: band, cornerRadius: stepWidth / 2), with: .color(.white.opacity(0.55)))
     }
 
-    // MARK: Drawing input
+    // MARK: 绘画输入
 
     private func draw(at location: CGPoint, size: CGSize) {
         guard let brush = brush, size.width > 0, size.height > 0 else { return }
@@ -193,7 +193,7 @@ struct DrawView: View {
                                     y: min(1, max(0, Double(location.y / size.height))))
         livePoints.append(point)
 
-        // Play each new cell as the finger enters it, so drawing is also playing.
+        // 手指进入新的格子就播放这个音，所以画的同时也在演奏。
         let step = min(Orchestra.steps - 1, Int(point.x * Double(Orchestra.steps)))
         let row = min(Orchestra.pitchCount - 1, Int(point.y * Double(Orchestra.pitchCount)))
         let cell = Note(step: step, pitchIndex: Orchestra.pitchCount - 1 - row)
@@ -213,7 +213,7 @@ struct DrawView: View {
         library.addStroke(stroke, to: orchestra.id)
     }
 
-    // MARK: Brushes
+    // MARK: 画笔
 
     private var brushPalette: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -224,7 +224,7 @@ struct DrawView: View {
                 }
             }
         }
-        // Pow: a light tap when you switch brushes.
+        // Pow：切换画笔时轻轻震动一下。
         .changeEffect(.feedback(hapticImpact: .light), value: brushID)
     }
 

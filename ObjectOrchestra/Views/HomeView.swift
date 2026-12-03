@@ -1,2 +1,2 @@
-// This file is no longer part of the Xcode project (the app now opens straight into the Studio).
-// You can delete it.
+// 这个文件已经不在 Xcode 项目里了（App 现在直接打开 Studio）。
+// 可以删掉。

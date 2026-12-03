@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Colors (PRD §9.2)
+// MARK: - 颜色（PRD §9.2）
 
 extension Color {
     init(hex: UInt32) {
@@ -12,21 +12,21 @@ extension Color {
 
     static let cream = Color(hex: 0xF3ECE3)
     static let ink = Color(hex: 0x2E3F7A)
-    /// Secondary text. Darker than before so it stays readable on glass.
+    /// 次要文字颜色。比之前更深，在玻璃上也看得清。
     static let softInk = Color(hex: 0x4A5280)
     static let aqua = Color(hex: 0xA8DDD6)
 }
 
 enum Palette {
-    /// Soft pastel per object: peach, powder blue, lavender, blush.
+    /// 每个物品的柔和色：蜜桃、粉蓝、薰衣草紫、浅粉。
     static let objectColors: [Color] = [
         Color(hex: 0xF4C2A1), Color(hex: 0xA9C8EC), Color(hex: 0xC9C3EC), Color(hex: 0xF2C4CE)
     ]
-    /// Deeper version of each object color, for lines and dots that must stay visible.
+    /// 每个物品颜色的深色版本，用于必须看得清的线和点。
     static let objectDeep: [Color] = [
         Color(hex: 0xE08A5C), Color(hex: 0x5F8FD0), Color(hex: 0x8A80D2), Color(hex: 0xD27A92)
     ]
-    /// Saturated "glass tint" per object: what the object's glass orb is tinted with.
+    /// 每个物品饱和度更高的"玻璃染色"：物品玻璃球用的颜色。
     static let objectGlass: [Color] = [
         Color(hex: 0xF7B489), Color(hex: 0x8DB6F0), Color(hex: 0xB7A9F0), Color(hex: 0xF4A9C0)
     ]
@@ -36,20 +36,20 @@ enum Palette {
     static func glass(_ index: Int) -> Color { objectGlass[abs(index) % objectGlass.count] }
 }
 
-// MARK: - Type (design spec v0.1)
+// MARK: - 字体（设计规范 v0.1）
 
 extension Font {
-    /// Orchestra name: large, light, rounded.
+    /// 乐团名字：大号、细体、圆体。
     static let ooLargeTitle = Font.system(.largeTitle, design: .rounded, weight: .light)
-    /// Sheet titles.
+    /// 弹窗标题。
     static let ooTitle = Font.system(.title, design: .rounded, weight: .light)
-    /// Buttons and controls.
+    /// 按钮和控件。
     static let ooControl = Font.system(.subheadline, design: .rounded, weight: .medium)
-    /// Hints under cards.
+    /// 卡片下方的提示文字。
     static let ooCaption = Font.system(.caption, design: .rounded)
 }
 
-/// Small monospaced caps label used at the top of cards ("CUP · PLAYING").
+/// 卡片顶部的小号等宽大写标签（"CUP · PLAYING"）。
 struct Eyebrow: View {
     let text: String
     var color: Color = Color.ink.opacity(0.7)
@@ -63,11 +63,11 @@ struct Eyebrow: View {
     }
 }
 
-// MARK: - Liquid Glass (iOS 26) with a frosted fallback
+// MARK: - Liquid Glass（iOS 26），旧系统用磨砂材质替代
 
 extension View {
-    /// Apple's Liquid Glass on iOS 26+, a frosted material on older systems.
-    /// Use it for the control layer: buttons, pickers, bars, orbs.
+    /// iOS 26+ 用苹果的 Liquid Glass，旧系统用磨砂材质。
+    /// 用在控件层：按钮、切换开关、按钮栏、玻璃球。
     @ViewBuilder
     func glassSurface<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
@@ -81,7 +81,7 @@ extension View {
         }
     }
 
-    /// A lighter frosted panel for content (object lanes, the Draw canvas).
+    /// 给内容用的较浅的磨砂面板（物品泳道、Draw 画布）。
     func frostedCard(radius: CGFloat, glow: Color? = nil) -> some View {
         self
             .background(Material.ultraThinMaterial.opacity(0.85), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -95,9 +95,9 @@ extension View {
             .shadow(color: (glow ?? Color.ink).opacity(glow == nil ? 0.08 : 0.3), radius: 18, y: 9)
     }
 
-    /// Native glass button styles on iOS 26+, a matching capsule style before that.
-    /// The label colour is set here on purpose: screens set ink as their text colour, and
-    /// without this a prominent (ink-tinted) button would get ink text on ink glass.
+    /// iOS 26+ 用原生玻璃按钮样式，之前的系统用外观一致的胶囊样式。
+    /// 这里特意设置文字颜色：各页面把墨蓝设为文字颜色，
+    /// 不设的话，醒目（墨蓝底）按钮就会变成墨蓝玻璃上的墨蓝字。
     @ViewBuilder
     func glassButton(prominent: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
@@ -138,10 +138,10 @@ private struct FallbackGlassButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Background: pastel light + Inferno grain
+// MARK: - 背景：柔和的彩色光 + Inferno 颗粒
 
-/// Grain made by Inferno's `whiteNoise` Metal shader (Shaders/WhiteNoise.metal).
-/// The time value is fixed, so the grain is still rather than flickering.
+/// 颗粒由 Inferno 的 `whiteNoise` Metal 着色器生成（Shaders/WhiteNoise.metal）。
+/// 时间值是固定的，所以颗粒是静止的，不会闪烁。
 struct GrainOverlay: View {
     var opacity: Double = 0.12
 
@@ -156,7 +156,7 @@ struct GrainOverlay: View {
     }
 }
 
-/// The dreamy background: cream with saturated pastel light, so the glass above has colour to bend.
+/// 梦幻背景：奶油色底加饱和的粉彩光，让上面的玻璃有颜色可以折射。
 struct DreamyBackground: View {
     var body: some View {
         ZStack {
@@ -184,9 +184,9 @@ struct DreamyBackground: View {
     }
 }
 
-// MARK: - Object artwork
+// MARK: - 物品图像
 
-/// Shows an object's photo in a circle, or its symbol if it has no photo yet.
+/// 在圆形里显示物品照片；还没有照片时显示它的图标。
 struct ObjectArtwork: View {
     let object: SoundObject
     var size: CGFloat
@@ -197,7 +197,7 @@ struct ObjectArtwork: View {
             Circle().fill(Palette.soft(object.colorIndex))
             if let image = library.image(for: object) {
                 if object.isCutout {
-                    // A cut-out sits on its color like a sticker, with a soft shadow.
+                    // 抠图像贴纸一样放在自己的颜色上，带一点柔和的阴影。
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
@@ -219,7 +219,7 @@ struct ObjectArtwork: View {
     }
 }
 
-/// An object's photo set inside a tinted glass orb.
+/// 放在带颜色玻璃球里的物品照片。
 struct GlassOrb: View {
     let object: SoundObject
     var size: CGFloat
@@ -231,7 +231,7 @@ struct GlassOrb: View {
     }
 }
 
-// MARK: - Buttons
+// MARK: - 按钮
 
 struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -245,7 +245,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Round glass icon button, 44 pt.
+/// 圆形玻璃图标按钮，44pt。
 struct GlassIconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

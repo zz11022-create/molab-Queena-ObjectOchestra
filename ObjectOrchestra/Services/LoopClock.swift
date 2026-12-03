@@ -2,28 +2,28 @@ import Foundation
 import Observation
 import AudioKit
 
-/// Plays the drawn loop with **AudioKit's `AppleSequencer`** (Apple's MusicPlayer underneath),
-/// which keeps steadier time than a `Timer`.
+/// 用 **AudioKit 的 `AppleSequencer`**（底层是苹果的 MusicPlayer）播放画好的循环，
+/// 节拍比用 `Timer` 更稳。
 ///
-/// How it works:
-/// - Every drawn note becomes a MIDI note on the "notes" track. The MIDI channel says which
-///   object plays it (channel 0 = first object), the note number says the pitch
-///   (60 = as recorded, 62 = two semitones up, …).
-/// - A second "clock" track has one note on every step (channel 15, note number = step),
-///   so the screen knows where the playhead is.
-/// - Both tracks send to a `MIDICallbackInstrument`, whose callback plays the object through
-///   `SoundEngine` and updates the playhead.
-/// - Safety net: if iOS refuses to create the MIDI receiver (it needs the "audio" background
-///   mode), the sequencer would send the notes to Apple's built-in General MIDI synth instead of
-///   our objects. In that case the loop runs on a `DispatchSourceTimer` instead.
-/// Uses the iOS 17 `@Observable` data model from class (Week 04).
+/// 工作原理：
+/// - 每个画出来的音都变成 "notes" 轨道上的一个 MIDI 音符。MIDI 通道表示由哪个
+///   物品来演奏（通道 0 = 第一个物品），音符编号表示音高
+///   （60 = 原声，62 = 高两个半音，……）。
+/// - 另一条 "clock" 轨道在每个节拍上都有一个音符（通道 15，音符编号 = 第几拍），
+///   这样画面就知道播放线走到了哪里。
+/// - 两条轨道都发给一个 `MIDICallbackInstrument`，它的回调通过 `SoundEngine`
+///   播放对应物品，并更新播放线。
+/// - 保险机制：如果 iOS 拒绝创建 MIDI 接收端（需要开启 "audio" 后台模式），
+///   音序器会把音符发给苹果内置的 General MIDI 合成器，而不是我们的物品。
+///   这种情况下循环改用 `DispatchSourceTimer` 计时。
+/// 使用课上第 4 周讲的 iOS 17 `@Observable` 数据模型。
 @Observable
 final class LoopClock {
     private(set) var playhead = -1
     private(set) var isPlaying = false
-    /// Goes up by one each time the loop wraps around (drives a Pow shine on the canvas).
+    /// 循环每绕回开头一次就加一（用来触发画布上的 Pow 闪光）。
     private(set) var loopCount = 0
-    /// Objects that are sounding right now (drives their glow in Play).
+    /// 此刻正在发声的物品（用来让 Play 页上的物品发光）。
     private(set) var activeObjects: Set<UUID> = []
 
     @ObservationIgnored weak var sound: SoundEngine?
@@ -31,20 +31,20 @@ final class LoopClock {
     private let receiver = MIDICallbackInstrument(midiInputName: "Object Orchestra Loop")
     @ObservationIgnored private var notesTrack: MusicTrackManager?
     @ObservationIgnored private var clockTrack: MusicTrackManager?
-    /// Channel index → object and its sound.
+    /// 通道编号 → 物品和它的声音。
     @ObservationIgnored private var objectIDs: [UUID] = []
     @ObservationIgnored private var soundURLs: [URL?] = []
     @ObservationIgnored private var activeCounts: [UUID: Int] = [:]
-    /// Notes per step, used by the fallback timer: (object index, semitones).
+    /// 每个节拍上的音，给保险计时器用：（物品序号，半音数）。
     @ObservationIgnored private var notesByStep: [[(channel: Int, semitones: Int)]] =
         Array(repeating: [], count: Orchestra.steps)
     @ObservationIgnored private var fallbackTimer: DispatchSourceTimer?
     @ObservationIgnored private var fallbackStep = 0
-    /// True when AudioKit's MIDI receiver exists, so the sequencer can call back into the app.
+    /// AudioKit 的 MIDI 接收端存在时为 true，这时音序器才能回调到 App。
     private var usesSequencer: Bool { receiver.midiIn != 0 }
 
     private static let clockChannel: MIDIChannel = 15
-    /// The loop is 16 eighth-note steps = 8 beats.
+    /// 循环是 16 个八分音符节拍 = 8 拍。
     private static let loopBeats = Double(Orchestra.steps) / 2
 
     init() {
@@ -58,7 +58,7 @@ final class LoopClock {
             print("LoopClock: MIDI receiver unavailable (check the audio background mode); using timer")
         }
 
-        // The callback arrives on a MIDI thread; hop to the main thread before touching state.
+        // 回调在 MIDI 线程上触发；改状态之前先切回主线程。
         receiver.callback = { [weak self] status, data1, data2 in
             let isNoteOn = (status & 0xF0) == 0x90 && data2 > 0
             guard isNoteOn else { return }
@@ -67,7 +67,7 @@ final class LoopClock {
         }
     }
 
-    /// Rebuilds the MIDI tracks from an orchestra's drawings. Safe to call while playing.
+    /// 根据乐团里画的线重建 MIDI 轨道。播放中调用也没问题。
     func load(_ orchestra: Orchestra, library: OrchestraLibrary) {
         let wasPlaying = isPlaying
         let position = wasPlaying ? sequencer.currentRelativePosition.beats : 0
@@ -79,7 +79,7 @@ final class LoopClock {
         notesTrack?.clear()
         clockTrack?.clear()
 
-        // Notes: one MIDI note per drawn note; the same object/step/pitch only once.
+        // 音符：每个画出的音对应一个 MIDI 音符；同一物品、同一拍、同一音高只加一次。
         var added = Set<String>()
         var byStep: [[(channel: Int, semitones: Int)]] = Array(repeating: [], count: Orchestra.steps)
         for stroke in orchestra.strokes {
@@ -98,7 +98,7 @@ final class LoopClock {
                                 channel: MIDIChannel(channel))
             }
         }
-        // Clock: a tick on every step.
+        // 时钟：每个节拍一个滴答。
         for step in 0..<Orchestra.steps {
             clockTrack?.add(noteNumber: MIDINoteNumber(step),
                             velocity: 1,
@@ -142,12 +142,12 @@ final class LoopClock {
         activeCounts = [:]
     }
 
-    // MARK: Fallback timer
+    // MARK: 保险计时器
 
     private func startFallbackTimer() {
         fallbackStep = 0
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        // Repeating at a fixed interval from the start, so the loop doesn't drift.
+        // 从开始时刻起按固定间隔重复，所以循环不会越走越偏。
         timer.schedule(deadline: .now(), repeating: Orchestra.stepDuration, leeway: .milliseconds(1))
         timer.setEventHandler { [weak self] in
             guard let self = self, self.isPlaying else { return }
@@ -163,7 +163,7 @@ final class LoopClock {
         timer.resume()
     }
 
-    // MARK: Events
+    // MARK: 事件处理
 
     private func handle(channel: MIDIByte, note: MIDINoteNumber) {
         guard isPlaying else { return }
@@ -179,7 +179,7 @@ final class LoopClock {
         markActive(objectIDs[index])
     }
 
-    /// Lights an object for a moment; overlapping notes keep it lit.
+    /// 让物品亮一下；音符重叠时保持常亮。
     private func markActive(_ id: UUID) {
         activeCounts[id, default: 0] += 1
         activeObjects.insert(id)

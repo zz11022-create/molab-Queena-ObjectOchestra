@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Your orchestras: open, rename, delete, or start a new one. The demo is always pinned on top.
+/// 你的乐团列表：打开、重命名、删除，或新建一个。Demo 永远置顶。
 struct LibraryView: View {
     let close: () -> Void
 

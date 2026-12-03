@@ -2,13 +2,13 @@ import UIKit
 import Vision
 import CoreImage
 
-/// Cuts an object out of its photo, like long-pressing a subject in the Photos app.
+/// 把物品从照片里抠出来，就像在相册里长按主体那样。
 ///
-/// Uses Apple's Vision framework (`VNGenerateForegroundInstanceMaskRequest`, iOS 17+), which runs
-/// on-device. Returns nil when no subject is found or on devices/simulators that can't run the
-/// request; the app then keeps the regular photo.
+/// 使用苹果的 Vision 框架（`VNGenerateForegroundInstanceMaskRequest`，iOS 17+），在手机
+/// 本地运行。找不到主体，或者设备/模拟器不支持这个请求时返回 nil；
+/// 这时 App 会继续用原来的照片。
 enum SubjectLifter {
-    /// Photos are scaled down first so lifting stays fast.
+    /// 照片先缩小，抠图才会快。
     private static let maxSide: CGFloat = 1600
     private static let context = CIContext()
 
@@ -19,7 +19,7 @@ enum SubjectLifter {
     }
 
     private static func lift(_ original: UIImage) -> UIImage? {
-        // Redraw upright and smaller so the mask lines up with what the user sees.
+        // 重新画成正向、缩小的图，让遮罩和用户看到的画面对齐。
         guard let upright = normalized(original), let cgImage = upright.cgImage else { return nil }
 
         let request = VNGenerateForegroundInstanceMaskRequest()
