@@ -2,25 +2,25 @@ import Foundation
 import Observation
 import UIKit
 
-/// Stores orchestras as JSON and keeps photos/recordings as separate files in Documents/Media.
-/// Every change is saved immediately (autosave). The demo lives only in memory and resets each launch.
+/// 用 JSON 保存所有乐团，照片和录音作为单独的文件存在 Documents/Media 里。
+/// 每次改动都立刻保存（自动保存）。Demo 只存在内存里，每次启动都会重置。
 ///
-/// Uses the iOS 17 `@Observable` data model from class (Week 04), shared with views through
-/// `.environment(library)` and read with `@Environment(OrchestraLibrary.self)`.
-/// Saving and loading use the class's `saveJSON` / `loadJSON` helpers (SaveLoadJSON.swift, Week 06).
+/// 使用课上第 4 周的 iOS 17 `@Observable` 数据模型，通过 `.environment(library)`
+/// 传给各页面，页面里用 `@Environment(OrchestraLibrary.self)` 读取。
+/// 存取用的是课上的 `saveJSON` / `loadJSON` 工具函数（SaveLoadJSON.swift，第 6 周）。
 @Observable
 final class OrchestraLibrary {
     private(set) var orchestras: [Orchestra] = []
-    /// Session copy of the demo: users can draw on it, but it is never saved.
+    /// 本次运行的 Demo 副本：用户可以在上面画，但永远不会保存。
     private(set) var demo: Orchestra = .demo
-    /// The orchestra shown in the Studio. RootView remembers it between launches with @AppStorage.
+    /// Studio 里正在显示的乐团。RootView 用 @AppStorage 在两次启动之间记住它。
     private(set) var currentID: UUID = Orchestra.demoID
-    /// Set when a new orchestra should open straight into the capture sheet.
+    /// 新建乐团后需要直接打开添加物品页面时设为 true。
     var shouldStartCapture = false
 
     private let fileManager = FileManager.default
     private let imageCache = NSCache<NSString, UIImage>()
-    /// Changed while views draw, so it must not be observed.
+    /// 页面绘制时会修改它，所以不能被观察。
     @ObservationIgnored private var missingImages = Set<String>()
     private let indexFileName = "orchestras_v2.json"
 
@@ -33,7 +33,7 @@ final class OrchestraLibrary {
         load()
     }
 
-    // MARK: Lookup
+    // MARK: 查找
 
     func orchestra(for id: UUID) -> Orchestra? {
         if id == Orchestra.demoID { return demo }
@@ -44,20 +44,20 @@ final class OrchestraLibrary {
         orchestra(for: currentID) ?? demo
     }
 
-    // MARK: Orchestras
+    // MARK: 乐团
 
     func open(_ id: UUID) {
-        if id == Orchestra.demoID { demo = .demo }   // the demo always starts fresh
+        if id == Orchestra.demoID { demo = .demo }   // Demo 每次都从头开始
         currentID = id
     }
 
-    /// Reopens the orchestra remembered from last time, if it still exists.
+    /// 重新打开上次记住的乐团（如果它还在的话）。
     func restore(_ id: UUID) {
         guard orchestras.contains(where: { $0.id == id }) else { return }
         currentID = id
     }
 
-    /// Creates an empty orchestra, opens it, and asks the Studio to start capturing the first object.
+    /// 新建一个空乐团并打开，同时让 Studio 开始添加第一个物品。
     func startNewOrchestra() {
         let orchestra = Orchestra(name: "Orchestra \(orchestras.count + 1)")
         orchestras.insert(orchestra, at: 0)
@@ -80,7 +80,7 @@ final class OrchestraLibrary {
         if currentID == id { open(Orchestra.demoID) }
     }
 
-    /// Applies a change. Changes to the demo stay in memory; everything else is saved.
+    /// 应用一次修改。Demo 的修改只留在内存里，其他乐团的修改都会保存。
     private func update(_ id: UUID, _ change: (inout Orchestra) -> Void) {
         if id == Orchestra.demoID {
             change(&demo)
@@ -92,10 +92,10 @@ final class OrchestraLibrary {
         save()
     }
 
-    // MARK: Objects
+    // MARK: 物品
 
-    /// Copies the photo and recording into permanent storage and adds the object.
-    /// A cut-out photo (transparent background) is kept as PNG; a regular photo as a square JPEG.
+    /// 把照片和录音复制到永久存储，然后添加这个物品。
+    /// 抠图照片（透明背景）存成 PNG；普通照片存成正方形 JPEG。
     @discardableResult
     func addObject(to orchestraID: UUID, name: String, photo image: UIImage, isCutout: Bool,
                    recordingURL: URL) throws -> SoundObject {
@@ -123,7 +123,7 @@ final class OrchestraLibrary {
             throw error
         }
 
-        // Give the new object the first color not already used in this orchestra.
+        // 给新物品分配这个乐团里还没用过的第一个颜色。
         let usedColors = Set(existing.map(\.colorIndex))
         let color = (0..<Orchestra.maxObjects).first(where: { !usedColors.contains($0) }) ?? existing.count
 
@@ -144,7 +144,7 @@ final class OrchestraLibrary {
         }
     }
 
-    /// Removes an object, its files, and any lines drawn with it.
+    /// 删除一个物品、它的文件，以及用它画的所有线。
     func removeObject(_ objectID: UUID, from orchestraID: UUID) {
         guard orchestraID != Orchestra.demoID,
               let object = orchestra(for: orchestraID)?.objects.first(where: { $0.id == objectID }) else { return }
@@ -155,7 +155,7 @@ final class OrchestraLibrary {
         deleteFiles(of: object)
     }
 
-    // MARK: Draw
+    // MARK: 绘画
 
     func addStroke(_ stroke: Stroke, to orchestraID: UUID) {
         guard !stroke.notes.isEmpty else { return }
@@ -172,7 +172,7 @@ final class OrchestraLibrary {
         update(orchestraID) { $0.strokes.removeAll() }
     }
 
-    // MARK: Files
+    // MARK: 文件
 
     func soundURL(for object: SoundObject) -> URL? {
         if object.isBundled {
@@ -183,7 +183,7 @@ final class OrchestraLibrary {
         return mediaFolder.appendingPathComponent(object.soundFile)
     }
 
-    /// Images are cached because floating objects redraw many times per second.
+    /// 图片要缓存，因为漂浮的物品每秒会重绘很多次。
     func image(for object: SoundObject) -> UIImage? {
         guard let file = object.photoFile else { return nil }
         if let cached = imageCache.object(forKey: file as NSString) { return cached }
@@ -207,7 +207,7 @@ final class OrchestraLibrary {
         try? fileManager.removeItem(at: mediaFolder.appendingPathComponent(object.soundFile))
     }
 
-    /// Center-crops to a square and scales down to 800 px.
+    /// 从中间裁成正方形，并缩小到最大 800 像素。
     private func squareJPEG(_ image: UIImage) -> Data? {
         let side = min(image.size.width, image.size.height)
         guard side > 0 else { return nil }
@@ -223,7 +223,7 @@ final class OrchestraLibrary {
         }
     }
 
-    /// Fits a cut-out on a transparent square with a little breathing room, max 800 px.
+    /// 把抠图放在透明正方形里，四周留一点空白，最大 800 像素。
     private func squareCutoutPNG(_ image: UIImage) -> Data? {
         let longest = max(image.size.width, image.size.height)
         guard longest > 0 else { return nil }
@@ -249,7 +249,7 @@ final class OrchestraLibrary {
     }
 
     private func load() {
-        // No file yet on first launch: loadJSON throws FileError.missing and we start empty.
+        // 第一次启动时还没有文件：loadJSON 会抛出 FileError.missing，我们就从空列表开始。
         orchestras = (try? loadJSON([Orchestra].self, fileName: indexFileName)) ?? []
     }
 

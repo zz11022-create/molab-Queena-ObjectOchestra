@@ -3,8 +3,8 @@ import PhotosUI
 import UIKit
 import Pow
 
-/// Capture: turn a real object into an instrument in three numbered steps (photo, name, sound).
-/// Steps sit on frosted cards; buttons are Liquid Glass.
+/// 添加物品：分三个编号步骤（照片、名字、声音）把一个真实物品变成乐器。
+/// 每一步放在磨砂卡片上；按钮是 Liquid Glass。
 struct CaptureView: View {
     let orchestraID: UUID
     let onAdded: (SoundObject) -> Void
@@ -16,16 +16,16 @@ struct CaptureView: View {
     @State private var selectedItem: PhotosPickerItem?
     @State private var photoData: Data?
     @State private var showCamera = false
-    /// The object lifted out of its background (nil while working, or if no object was found).
+    /// 从背景里抠出来的物品（处理中，或者没找到物品时为 nil）。
     @State private var cutout: UIImage?
     @State private var isLifting = false
     @State private var useCutout = true
-    /// Counts each photo so a slow lift from an older photo is ignored.
+    /// 每换一张照片就加一，这样旧照片的慢速抠图结果会被忽略。
     @State private var photoVersion = 0
     @State private var name = ""
     @State private var errorMessage: String?
     @State private var offerSettings = false
-    /// Goes up after each good recording (drives Pow's shine and success haptic).
+    /// 每录到一次有效声音就加一（触发 Pow 闪光和成功震动）。
     @State private var goodRecordings = 0
 
     private var hasRecording: Bool { sound.previewURL != nil && !sound.isRecording }
@@ -106,13 +106,13 @@ struct CaptureView: View {
                 Text(errorMessage ?? "")
             }
             .onDisappear {
-                // Cancelling (or finishing) never leaves a stray temporary recording behind.
+                // 取消（或完成）时都不会留下多余的临时录音。
                 sound.discardPreview()
             }
         }
     }
 
-    // MARK: Step 1 · Photo
+    // MARK: 第 1 步 · 照片
 
     private var photoStep: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -153,7 +153,7 @@ struct CaptureView: View {
                 .changeEffect(.shine(duration: 0.8), value: cutout != nil)
             }
             if cutout != nil {
-                // Let people keep the full photo if the cut-out missed part of the object.
+                // 如果抠图漏掉了物品的一部分，用户可以改用完整照片。
                 Toggle(isOn: $useCutout.animation(.spring(duration: 0.35))) {
                     Label("Cut out background", systemImage: "scissors")
                         .font(.ooCaption)
@@ -183,7 +183,7 @@ struct CaptureView: View {
         .frostedCard(radius: 18)
     }
 
-    // MARK: Step 2 · Name
+    // MARK: 第 2 步 · 名字
 
     private var nameStep: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -207,7 +207,7 @@ struct CaptureView: View {
         .frostedCard(radius: 18)
     }
 
-    // MARK: Step 3 · Sound
+    // MARK: 第 3 步 · 声音
 
     private var soundStep: some View {
         VStack(spacing: 12) {
@@ -258,7 +258,7 @@ struct CaptureView: View {
         }
         .padding(22)
         .frostedCard(radius: 28, glow: sound.isRecording || hasRecording ? Palette.deep(3) : nil)
-        // Pow: a light sweeps across the card and the phone confirms when a sound is captured.
+        // Pow：录到声音时，一道光扫过卡片，手机同时震动确认。
         .changeEffect(.shine(duration: 0.8), value: goodRecordings)
         .changeEffect(.feedback(hapticNotification: .success), value: goodRecordings)
     }
@@ -288,7 +288,7 @@ struct CaptureView: View {
         }
     }
 
-    /// Right after recording: reject silent recordings, otherwise play the trimmed sound once.
+    /// 录音刚结束时：如果是静音就拒绝，否则把裁剪后的声音播放一遍。
     private func checkRecording() {
         guard let url = sound.previewURL else { return }
         if sound.hasAudibleSound(url: url) {
@@ -308,7 +308,7 @@ struct CaptureView: View {
         return useCutout ? "Cut out · looks good" : "Using the full photo"
     }
 
-    /// Runs Vision's subject lifting on the new photo (SubjectLifter.swift).
+    /// 对新照片运行 Vision 抠图（SubjectLifter.swift）。
     private func liftSubject(from data: Data?) {
         photoVersion += 1
         let version = photoVersion
@@ -346,7 +346,7 @@ struct CaptureView: View {
     }
 }
 
-/// Numbered circle for a capture step; becomes a check mark when the step is done.
+/// 每一步前面的编号圆圈；这一步完成后变成对勾。
 private struct StepBadge: View {
     let number: Int
     let isDone: Bool
@@ -370,8 +370,8 @@ private struct StepBadge: View {
     }
 }
 
-/// Rings that pulse out of the mic while recording, louder input = brighter rings
-/// (Inferno's `circleWave` Metal shader, Shaders/CircleWaveTransformation.metal).
+/// 录音时从麦克风向外扩散的波纹，输入声音越大波纹越亮
+/// （Inferno 的 `circleWave` Metal 着色器，Shaders/CircleWaveTransformation.metal）。
 private struct RecordingWaves: View {
     let level: Double
     let color: Color
@@ -416,9 +416,9 @@ private extension View {
     }
 }
 
-// MARK: - Camera
+// MARK: - 相机
 
-/// Wraps the system camera so users can photograph an object without leaving the app.
+/// 包装系统相机，让用户不用离开 App 就能给物品拍照。
 struct CameraPicker: UIViewControllerRepresentable {
     @Binding var imageData: Data?
     @Binding var isPresented: Bool

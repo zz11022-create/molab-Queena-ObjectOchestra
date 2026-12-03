@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// There is no Home screen: the app opens straight into the Studio (PRD §6).
-/// On first launch that is the demo; afterwards, the last opened orchestra,
-/// remembered with @AppStorage (class example 05-AppStorageDemo).
+/// 没有首页：App 直接打开 Studio（PRD §6）。
+/// 第一次启动时打开 Demo；之后打开上次打开的乐团，
+/// 用 @AppStorage 记住（课上示例 05-AppStorageDemo）。
 struct RootView: View {
     @Environment(OrchestraLibrary.self) private var library
     @AppStorage("lastOpenedOrchestraID") private var lastOpenedID = ""

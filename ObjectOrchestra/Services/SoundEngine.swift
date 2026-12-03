@@ -3,24 +3,24 @@ import Observation
 import AVFoundation
 import UIKit
 
-/// Records object sounds and plays them back as instruments.
+/// 录制物品的声音，并把它们当作乐器播放。
 ///
-/// - Playback uses Apple's `AVAudioEngine`: every sound gets a few voices, each an
-///   `AVAudioPlayerNode` feeding an `AVAudioUnitTimePitch`. A tap uses the next voice, so fast
-///   taps and several notes at once overlap. Time-pitch changes the pitch without changing the
-///   length, so every note keeps the object's character.
-///   (The drawn loop is timed by AudioKit's `AppleSequencer`, see LoopClock.swift.)
-/// - Recording uses `AVAudioRecorder` with a play-and-record session, as in the class example
-///   06-Voice-Recorder.
-/// - Before a sound is loaded, the silence around it is cut off and it is raised to full volume.
-/// - The class uses the iOS 17 `@Observable` data model (Week 04).
+/// - 播放用苹果的 `AVAudioEngine`：每个声音有几个声部，每个声部是一个
+///   `AVAudioPlayerNode` 接一个 `AVAudioUnitTimePitch`。每点一下用下一个声部，
+///   所以快速连点、同时发多个音都能叠在一起。TimePitch 只改音高不改
+///   长度，每个音都保留物品原本的音色。
+///   （画好的循环由 AudioKit 的 `AppleSequencer` 计时，见 LoopClock.swift。）
+/// - 录音用 `AVAudioRecorder` 配合 play-and-record 音频会话，和课上示例
+///   06-Voice-Recorder 一样。
+/// - 声音载入前会先切掉前后的静音，再把音量提到接近满格。
+/// - 这个类使用 iOS 17 的 `@Observable` 数据模型（第 4 周）。
 @Observable
 final class SoundEngine {
-    // MARK: Recording state (observed by the Capture screen)
+    // MARK: 录音状态（添加物品页面会观察这些值）
     private(set) var isRecording = false
     private(set) var previewURL: URL?
     private(set) var secondsRecorded: Double = 0
-    /// 0...1 microphone level while recording, for the level meter.
+    /// 录音时麦克风的音量，0...1，用于音量指示。
     private(set) var level: Double = 0
 
     static let maxRecordingSeconds = 5.0
@@ -29,29 +29,29 @@ final class SoundEngine {
     @ObservationIgnored private var recordingURL: URL?
     @ObservationIgnored private var recordingTimer: Timer?
 
-    // MARK: Playback
+    // MARK: 播放
     @ObservationIgnored private let engine = AVAudioEngine()
-    /// A small pool of voices per sound file.
+    /// 每个声音文件对应一小组声部。
     @ObservationIgnored private var voices: [URL: VoicePool] = [:]
     @ObservationIgnored private var isReady = false
     @ObservationIgnored private var pendingPreloads: [URL] = []
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    /// Activating the audio session can take a moment, so it happens off the main thread.
+    /// 激活音频会话可能要花一点时间，所以放在主线程之外执行。
     private let sessionQueue = DispatchQueue(label: "ObjectOrchestra.audioSession", qos: .userInitiated)
 
-    /// MIDI note that means "as recorded". LoopClock stores each drawn note as
-    /// rootNote + semitones in AudioKit's sequencer and turns it back into semitones here.
+    /// 表示"原声"的 MIDI 音符编号。LoopClock 在 AudioKit 音序器里把每个画出的音
+    /// 存成 rootNote + 半音数，播放时在这里换算回半音数。
     static let rootNote = 60
-    /// How many copies of one sound can ring at the same time.
+    /// 同一个声音最多能同时响几份。
     private static let voicesPerSound = 4
-    /// Format for decoded sounds.
+    /// 解码后声音的格式。
     private static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44_100,
                                               channels: 1, interleaved: false)!
-    /// Samples quieter than this (about -40 dBFS) count as silence.
+    /// 比这个值小的采样（约 -40 dBFS）算作静音。
     private static let silenceThreshold: Float = 0.01
 
     init() {
-        // Route changes (e.g. headphones) stop the engine; restart it.
+        // 音频线路变化（比如插拔耳机）会让引擎停下；这里重新启动。
         observers.append(NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
@@ -59,7 +59,7 @@ final class SoundEngine {
             print("Audio route changed; restarting engine")
             self.startEngineIfNeeded()
         })
-        // Coming back to the app: make sure the session is active and the engine runs.
+        // 回到 App 时：确保音频会话已激活、引擎在运行。
         observers.append(NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -68,12 +68,12 @@ final class SoundEngine {
                 DispatchQueue.main.async { self?.startEngineIfNeeded() }
             }
         })
-        // Set up the session first (in the background), then start the engine on the speaker route.
+        // 先（在后台线程）设置音频会话，再在扬声器线路上启动引擎。
         sessionQueue.async { [weak self] in
             self?.configureSession()
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                _ = self.engine.mainMixerNode          // creates mixer -> speaker
+                _ = self.engine.mainMixerNode          // 创建混音器 -> 扬声器
                 self.engine.mainMixerNode.outputVolume = 1
                 self.isReady = true
                 self.startEngineIfNeeded()
@@ -115,9 +115,9 @@ final class SoundEngine {
         }
     }
 
-    // MARK: Playback API
+    // MARK: 播放接口
 
-    /// Plays a sound. `semitones` raises the pitch (0 = as recorded).
+    /// 播放一个声音。`semitones` 表示升高几个半音（0 = 原声）。
     func play(url: URL?, semitones: Int = 0) {
         guard let url = url else { return }
         guard let pool = pool(for: url) else {
@@ -132,7 +132,7 @@ final class SoundEngine {
         pool.play(semitones: semitones)
     }
 
-    /// Loads sounds ahead of time so the first tap has no delay.
+    /// 提前载入声音，这样第一次点击也没有延迟。
     func preload(_ urls: [URL]) {
         guard isReady else {
             pendingPreloads.append(contentsOf: urls)
@@ -145,7 +145,7 @@ final class SoundEngine {
         for pool in voices.values { pool.stop() }
     }
 
-    /// True if the recording contains anything louder than silence.
+    /// 录音里只要有比静音响的部分就返回 true。
     func hasAudibleSound(url: URL) -> Bool {
         guard let decoded = decode(url: url), let data = decoded.floatChannelData?[0] else { return false }
         for index in 0..<Int(decoded.frameLength) where abs(data[index]) > Self.silenceThreshold {
@@ -154,7 +154,7 @@ final class SoundEngine {
         return false
     }
 
-    /// Returns the voices for a sound, creating them the first time.
+    /// 返回某个声音的声部，第一次用时创建。
     private func pool(for url: URL) -> VoicePool? {
         if let existing = voices[url] { return existing }
         guard isReady, let decoded = decode(url: url) else { return nil }
@@ -185,7 +185,7 @@ final class SoundEngine {
         }
     }
 
-    /// Reads an audio file and converts it to mono float.
+    /// 读取音频文件并转成单声道浮点格式。
     private func decode(url: URL) -> AVAudioPCMBuffer? {
         do {
             let file = try AVAudioFile(forReading: url)
@@ -230,8 +230,8 @@ final class SoundEngine {
         }
     }
 
-    /// Cuts the silence before the sound starts and after it fades out.
-    /// Returns nil if the whole buffer is silent.
+    /// 切掉声音开始前和淡出后的静音。
+    /// 如果整段都是静音就返回 nil。
     private static func trimSilence(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
         guard let data = buffer.floatChannelData?[0] else { return nil }
         let count = Int(buffer.frameLength)
@@ -247,8 +247,8 @@ final class SoundEngine {
         }
 
         let sampleRate = buffer.format.sampleRate
-        let start = max(0, first - Int(0.005 * sampleRate))      // keep 5 ms before the attack
-        let end = min(count, last + Int(0.08 * sampleRate))      // keep an 80 ms tail
+        let start = max(0, first - Int(0.005 * sampleRate))      // 起音前保留 5 毫秒
+        let end = min(count, last + Int(0.08 * sampleRate))      // 保留 80 毫秒的尾音
         let length = end - start
         guard length > 0,
               let trimmed = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: AVAudioFrameCount(length)),
@@ -257,7 +257,7 @@ final class SoundEngine {
         for index in 0..<length {
             output[index] = data[start + index]
         }
-        // Short fade-out so the cut never clicks.
+        // 结尾做个短淡出，切口就不会有爆音。
         let fade = min(length, Int(0.02 * sampleRate))
         for index in 0..<fade {
             output[length - 1 - index] *= Float(index) / Float(fade)
@@ -265,8 +265,8 @@ final class SoundEngine {
         return trimmed
     }
 
-    /// Phone recordings are often much quieter than the demo sounds. Raise each sound so its
-    /// loudest point is near full volume (at most 30x, so pure noise isn't blown up).
+    /// 手机录音通常比 Demo 声音小很多。把每个声音放大到最响处接近满格
+    /// （最多放大 30 倍，免得把纯噪音也放得很大）。
     private static func normalize(_ buffer: AVAudioPCMBuffer) {
         guard let data = buffer.floatChannelData?[0] else { return }
         let count = Int(buffer.frameLength)
@@ -279,9 +279,9 @@ final class SoundEngine {
         print("Normalized sound: peak \(peak), gain x\(gain)")
     }
 
-    // MARK: Recording API (AVAudioRecorder, as in class example 06-Voice-Recorder)
+    // MARK: 录音接口（AVAudioRecorder，和课上示例 06-Voice-Recorder 一样）
 
-    /// The system permission alert appears the first time the user records.
+    /// 用户第一次录音时会弹出系统的麦克风权限提示。
     func requestPermissionAndRecord(completion: @escaping (Bool) -> Void) {
         AVAudioApplication.requestRecordPermission { [weak self] allowed in
             DispatchQueue.main.async {
@@ -304,7 +304,7 @@ final class SoundEngine {
     private func startRecording() throws {
         discardPreview()
         stopAllPlayback()
-        // The recorder takes over the audio hardware; pause playback so the two don't clash.
+        // 录音器会占用音频硬件；先暂停播放，避免两边冲突。
         engine.stop()
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
@@ -350,7 +350,7 @@ final class SoundEngine {
         startEngineIfNeeded()
     }
 
-    /// Deletes the temporary recording (after it was saved, or when the user cancels).
+    /// 删除临时录音（保存之后，或用户取消时）。
     func discardPreview() {
         stopRecording()
         if let url = previewURL ?? recordingURL {
@@ -365,13 +365,13 @@ final class SoundEngine {
     enum AudioError: Error { case couldNotStart }
 }
 
-/// One player plus its pitch shifter.
+/// 一个播放器加它的变调器。
 private final class Voice {
     let player = AVAudioPlayerNode()
     let pitch = AVAudioUnitTimePitch()
 }
 
-/// The voices for one sound. Each tap takes the next voice, round-robin.
+/// 一个声音的所有声部。每点一下轮流用下一个声部。
 private final class VoicePool {
     let voices: [Voice]
     let buffer: AVAudioPCMBuffer
@@ -385,7 +385,7 @@ private final class VoicePool {
     func play(semitones: Int) {
         let voice = voices[next]
         next = (next + 1) % voices.count
-        voice.pitch.pitch = Float(semitones * 100)    // cents
+        voice.pitch.pitch = Float(semitones * 100)    // 单位：音分
         voice.player.stop()
         voice.player.scheduleBuffer(buffer, at: nil, options: .interrupts)
         voice.player.play()

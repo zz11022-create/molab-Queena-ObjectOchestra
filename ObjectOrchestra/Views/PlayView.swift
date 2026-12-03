@@ -2,13 +2,13 @@ import SwiftUI
 import UIKit
 import Pow
 
-/// Which object (lane) and which note dot a finger is on. `dot == -1` means the object itself.
+/// 手指在哪个物品（泳道）的哪个音点上。`dot == -1` 表示按在物品本身。
 struct HitKey: Hashable {
     let lane: Int
     let dot: Int
 }
 
-/// Shared geometry, so drawing and touch detection always agree.
+/// 共用的布局计算，保证画出来的位置和触摸判断永远一致。
 private struct LaneLayout {
     let size: CGSize
     static let gap: CGFloat = 12
@@ -24,7 +24,7 @@ private struct LaneLayout {
 
     func laneCenterY(_ lane: Int) -> CGFloat { laneHeight * (CGFloat(lane) + 0.5) }
     func dotX(_ index: Int) -> CGFloat { stringStart + dotSpacing * (CGFloat(index) + 0.5) }
-    /// Dots rise from low (left) to high (right), so pitch reads at a glance.
+    /// 音点从低（左）到高（右）逐渐升高，一眼就能看出音高。
     func dotY(_ index: Int, lane: Int) -> CGFloat { laneCenterY(lane) + 12 - CGFloat(index) * 6 }
     func labelY(_ lane: Int) -> CGFloat { laneCenterY(lane) - cardHeight / 2 + 20 }
 
@@ -38,20 +38,20 @@ private struct LaneLayout {
     }
 }
 
-/// Remembers which dot each finger was last on, so sliding triggers each dot once.
+/// 记住每根手指上一次在哪个音点上，这样滑过时每个音点只触发一次。
 private final class TouchTracker {
     var lastHit: [ObjectIdentifier: HitKey] = [:]
 }
 
-/// Play mode: every object sits on a frosted card with a string of 5 pentatonic dots.
-/// Tap the glass orb for the original sound, tap or slide across dots to play a melody.
-/// Several fingers can play at once.
+/// Play 模式：每个物品放在一张磨砂卡片上，带一串 5 个五声音阶音点。
+/// 点玻璃球播放原声，点击或滑过音点演奏旋律。
+/// 支持多根手指同时演奏。
 struct PlayView: View {
     let orchestra: Orchestra
     let isEditing: Bool
-    /// Objects that sounded on the loop's current step (they glow along with the loop).
+    /// 在循环当前节拍上发声的物品（它们会跟着循环发光）。
     let activeObjects: Set<UUID>
-    /// Objects that have lines drawn in the loop.
+    /// 在循环里画了线的物品。
     let inLoopObjects: Set<UUID>
     @Binding var helloObjectID: UUID?
     let onFirstTouch: () -> Void
@@ -66,7 +66,7 @@ struct PlayView: View {
     @State private var lit: Set<HitKey> = []
     @State private var tracker = TouchTracker()
     @State private var reportedFirstTouch = false
-    /// Pow change effects fire when these counters change.
+    /// 这些计数变化时触发 Pow 动效。
     @State private var hits: [UUID: Int] = [:]
     @State private var hellos: [UUID: Int] = [:]
 
@@ -84,8 +84,8 @@ struct PlayView: View {
                     }
                 }
 
-                // The touch surface covers only the lanes that have objects,
-                // so the "Add an object" lane below stays tappable.
+                // 触摸层只覆盖有物品的泳道，
+                // 这样下面的"Add an object"泳道依然可以点。
                 if !isEditing && count > 0 {
                     MultiTouchSurface { id, point, phase in
                         handleTouch(id: id, point: point, phase: phase, layout: layout)
@@ -102,7 +102,7 @@ struct PlayView: View {
         }
     }
 
-    // MARK: Lanes
+    // MARK: 泳道
 
     private func objectLane(_ object: SoundObject, lane: Int, layout: LaneLayout) -> some View {
         let centerY = layout.laneCenterY(lane)
@@ -111,14 +111,14 @@ struct PlayView: View {
         let state: String = objectLit ? "● Playing" : (inLoopObjects.contains(object.id) ? "In loop" : "")
 
         return ZStack(alignment: .topLeading) {
-            // Frosted card (content layer)
+            // 磨砂卡片（内容层）
             Color.clear
                 .frame(width: layout.size.width, height: layout.cardHeight)
                 .frostedCard(radius: 28, glow: objectLit ? deep : nil)
                 .position(x: layout.size.width / 2, y: centerY)
                 .animation(.easeOut(duration: 0.2), value: objectLit)
 
-            // Name and state
+            // 名字和状态
             HStack {
                 Button {
                     if isEditing { onRename(object) }
@@ -141,13 +141,13 @@ struct PlayView: View {
             .frame(width: max(0, layout.stringEnd - layout.stringStart))
             .position(x: (layout.stringStart + layout.stringEnd) / 2, y: layout.labelY(lane))
 
-            // The string
+            // 琴弦
             Capsule()
                 .fill(Color.white.opacity(0.8))
                 .frame(width: max(0, layout.stringEnd - layout.stringStart), height: 1.5)
                 .position(x: (layout.stringStart + layout.stringEnd) / 2, y: centerY + 4)
 
-            // The 5 note dots: small glass beads, rising and growing with pitch
+            // 5 个音点：小玻璃珠，随音高升高、变大
             ForEach(0..<Orchestra.pitchCount, id: \.self) { dot in
                 let dotLit = lit.contains(HitKey(lane: lane, dot: dot))
                 let diameter = 18 + CGFloat(dot) * 1.5
@@ -161,7 +161,7 @@ struct PlayView: View {
                     .position(x: layout.dotX(dot), y: layout.dotY(dot, lane: lane))
             }
 
-            // The object: a tinted glass orb, floating gently
+            // 物品：一个带颜色的玻璃球，轻轻漂浮
             floatingObject(object, lane: lane, size: layout.objectSize, isLit: objectLit)
                 .position(x: layout.objectCenterX, y: centerY)
 
@@ -189,7 +189,7 @@ struct PlayView: View {
             let bob = reduceMotion ? 0 : sin(time * 2 * .pi / 3.6 + Double(lane) * 1.4) * 2.5
 
             ZStack {
-                // Soft coloured light behind the glass, stronger while it sounds
+                // 玻璃后面的柔和彩色光，发声时更亮
                 Circle()
                     .fill(glassColor)
                     .frame(width: size, height: size)
@@ -203,10 +203,10 @@ struct PlayView: View {
             .animation(.spring(response: 0.25, dampingFraction: 0.45), value: isLit)
         }
         .frame(width: size * 1.4, height: size * 1.4)
-        // Pow: rings ripple out of the orb and the phone taps lightly each time it's played…
+        // Pow：每次演奏时，波纹从球里荡开，手机轻轻震一下……
         .changeEffect(.ping(shape: Circle(), style: glassColor, count: 2), value: hits[object.id, default: 0])
         .changeEffect(.feedback(hapticImpact: .light), value: hits[object.id, default: 0])
-        // …and sparkles burst out when a new object says hello.
+        // ……新物品打招呼时迸出闪光。
         .changeEffect(.spray(origin: .center) {
             Image(systemName: "sparkle")
                 .font(.system(size: 12, weight: .bold))
@@ -246,7 +246,7 @@ struct PlayView: View {
         .position(x: layout.size.width / 2, y: layout.laneCenterY(lane))
     }
 
-    // MARK: Touch handling
+    // MARK: 触摸处理
 
     private func handleTouch(id: ObjectIdentifier, point: CGPoint, phase: UITouch.Phase, layout: LaneLayout) {
         switch phase {
@@ -285,10 +285,10 @@ struct PlayView: View {
     }
 }
 
-// MARK: - Multi-touch
+// MARK: - 多点触控
 
-/// A transparent UIKit view that reports every finger separately.
-/// SwiftUI gestures only follow one finger, but playing an instrument needs several.
+/// 一个透明的 UIKit 视图，分别报告每根手指的位置。
+/// SwiftUI 手势只跟踪一根手指，但演奏乐器需要好几根。
 struct MultiTouchSurface: UIViewRepresentable {
     var onTouch: (ObjectIdentifier, CGPoint, UITouch.Phase) -> Void
 

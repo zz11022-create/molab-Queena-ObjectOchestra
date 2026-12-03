@@ -5,8 +5,8 @@ enum StudioMode: Hashable {
     case play, draw
 }
 
-/// The main screen: play objects like strings (Play) or draw melodies that loop (Draw).
-/// Layers (design spec): content on frosted cards, controls on Liquid Glass.
+/// 主界面：像弹琴弦一样演奏物品（Play），或画出会循环的旋律（Draw）。
+/// 分层（设计规范）：内容放在磨砂卡片上，控件用 Liquid Glass。
 struct StudioView: View {
     let orchestraID: UUID
     let openLibrary: () -> Void
@@ -120,18 +120,18 @@ struct StudioView: View {
             loadLoop()
             if library.shouldStartCapture {
                 library.shouldStartCapture = false
-                // Wait for any closing sheet (e.g. the Library) before opening Capture.
+                // 等正在关闭的弹窗（比如乐团列表）收起后，再打开添加物品页面。
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showCapture = true }
             }
         }
         .onDisappear { clock.stop() }
-        // Redraw the MIDI loop whenever a line or an object changes (it keeps playing).
+        // 线条或物品一有变化就重建 MIDI 循环（播放不会中断）。
         .onChange(of: orchestra.strokes) { _, _ in loadLoop() }
         .onChange(of: orchestra.objects) { _, _ in loadLoop() }
         .onChange(of: mode) { _, _ in isEditing = false }
     }
 
-    // MARK: Header
+    // MARK: 顶部标题栏
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -177,7 +177,7 @@ struct StudioView: View {
         }
     }
 
-    // MARK: Bottom bar (control layer: Liquid Glass)
+    // MARK: 底部按钮栏（控件层：Liquid Glass）
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
@@ -222,7 +222,7 @@ struct StudioView: View {
         }
     }
 
-    /// Play / stop the drawn loop. If nothing is drawn yet, it takes you to Draw instead.
+    /// 播放 / 停止画好的循环。如果还什么都没画，就跳到 Draw 页面。
     private var loopButton: some View {
         Button {
             if orchestra.strokes.isEmpty {
@@ -248,17 +248,17 @@ struct StudioView: View {
         return clock.isPlaying ? "Stop loop" : "Play loop"
     }
 
-    // MARK: Loop
+    // MARK: 循环
 
-    /// Hands the current drawings to the AudioKit sequencer.
+    /// 把当前画好的内容交给 AudioKit 音序器。
     private func loadLoop() {
         clock.sound = sound
         clock.load(orchestra, library: library)
     }
 
-    // MARK: Hello
+    // MARK: 打招呼
 
-    /// After a new object is added, it plays its sound once, bounces and sparkles.
+    /// 新物品加进来后，播放一次它的声音，弹跳一下并迸出闪光。
     private func sayHello() {
         guard let object = newObject else { return }
         newObject = nil
@@ -268,10 +268,10 @@ struct StudioView: View {
     }
 }
 
-// MARK: - Mode picker
+// MARK: - 模式切换
 
-/// Play / Draw switch. On iOS 26 the selected pill is one piece of Liquid Glass that
-/// flows from one side to the other; earlier systems get a frosted pill that slides.
+/// Play / Draw 切换开关。在 iOS 26 上，选中的胶囊是一整块 Liquid Glass，
+/// 会从一边流到另一边；更早的系统用会滑动的磨砂胶囊。
 struct ModePicker: View {
     @Binding var mode: StudioMode
     @Namespace private var namespace
@@ -351,10 +351,10 @@ private struct SegmentBackground: ViewModifier {
     }
 }
 
-// MARK: - Inferno shimmer
+// MARK: - Inferno 流光
 
-/// While the loop plays, a band of light sweeps across the button label
-/// (Inferno's `shimmer` Metal shader, Shaders/Shimmer.metal).
+/// 循环播放时，一道光带扫过按钮文字
+/// （Inferno 的 `shimmer` Metal 着色器，Shaders/Shimmer.metal）。
 struct ShimmerLabel<Content: View>: View {
     let isShimmering: Bool
     @ViewBuilder let content: Content
@@ -366,7 +366,7 @@ struct ShimmerLabel<Content: View>: View {
             TimelineView(.animation) { timeline in
                 let elapsed = start.distance(to: timeline.date)
                 content
-                    // Slightly off-white, so the shimmer has room to brighten it to pure white.
+                    // 稍微偏灰的白色，这样流光扫过时才有空间把它提亮到纯白。
                     .foregroundStyle(Color(hex: 0xD3DAF5))
                     .visualEffect { view, proxy in
                         view.colorEffect(

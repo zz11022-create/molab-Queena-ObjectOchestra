@@ -1,9 +1,9 @@
 //
 //  SaveLoadJSON.swift
 //
-//  Copied from the class example 06-ImageEditDemoJSON (molab-itp, Week 06 "JSON saving and loading"),
-//  written by jht2 (John Henry Thompson): https://github.com/molab-itp/06-ImageEditDemoJSON
-//  Used unchanged by OrchestraLibrary to save and load the list of orchestras.
+//  复制自课上示例 06-ImageEditDemoJSON（molab-itp，第 6 周 "JSON saving and loading"），
+//  作者 jht2（John Henry Thompson）：https://github.com/molab-itp/06-ImageEditDemoJSON
+//  OrchestraLibrary 原样使用它来保存和读取乐团列表。下面是老师的原始代码和注释，未做修改。
 //
 
 import Foundation
