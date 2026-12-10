@@ -97,7 +97,7 @@ In line with the course AI policy, this project was made with AI tools. I set th
 
 | Tool | What it helped with |
 |---|---|
-| Claude (Anthropic) | Play/Draw interaction and glass visual design; AudioKit integration; debugging silent audio on device (AudioKit sampler file naming, MIDI receiver background-audio permission); Vision subject cut-out; App Store readiness review. |
+| Claude (Anthropic) | Play/Draw interaction and glass visual design; AudioKit integration; debugging silent audio on device (AudioKit sampler file naming, MIDI receiver background-audio permission); Vision subject cut-out. |
 | OpenAI Codex | Later implementation, build verification and model checks. |
 
 I reviewed the suggestions and tried playing, recording and the Draw loop on my own iPhone during development. A full device pass and peer testing are tracked in [the testing section](#testing), and all sources are listed in [the sources section](#sources).
