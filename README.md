@@ -66,4 +66,13 @@ Independent peer testing, a clean checkout on another Mac, physical-device permi
 
 ## AI assistance
 
-Earlier project notes attribute planning/starter work to ChatGPT and revisions to Claude. This development session used OpenAI Codex for implementation, debugging, documentation and verification, and OpenAI image generation for approved branding and new object cutouts. Human design decisions were supplied through feedback and reference images. Do not interpret this statement as a claim that every generated change has been independently reviewed or tested by the student. See the source register for details.
+In line with the course AI policy, this project was made with AI tools. I set the concept, chose the design direction from my own mood boards and references, made the product decisions, and tested the app on my iPhone during development.
+
+| Tool | What it helped with |
+|---|---|
+| ChatGPT | First draft of the product requirements (PRD). |
+| Claude (Anthropic) | PRD revision; Play/Draw interaction and glass visual design; early app-icon concepts; AudioKit integration; debugging silent audio on device (AudioKit sampler file naming, MIDI receiver background-audio permission); Vision subject cut-out; Chinese code comments; App Store readiness review; final presentation slides. |
+| OpenAI Codex | Later implementation and redesign, documentation, build verification and model checks. |
+| OpenAI image generation | Approved Knickknack logo and the demo object cut-outs. |
+
+I reviewed the suggestions and tried playing, recording and the Draw loop on my own iPhone during development. A full device pass and peer testing are tracked in Docs/TESTING.md, and all sources are listed in Docs/SOURCES.md.

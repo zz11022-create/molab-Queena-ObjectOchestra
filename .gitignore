@@ -5,3 +5,9 @@ DerivedData/
 build/
 *.xcuserstate
 .swiftpm/
+
+# Large local backups of the repository (not part of the submission)
+Delivery/*.bundle
+
+# Website hosting settings (local deploy config, not part of the submission)
+Website/knickknack/.openai/

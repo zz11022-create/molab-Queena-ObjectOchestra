@@ -23,7 +23,8 @@ struct NormalizedPoint: Codable, Hashable {
     var y: Double
 }
 
-/// Draw 网格上的一个音。`pitchIndex` 为 0 是五声音阶最低音，4 是最高音。
+/// Draw 网格上的一个音。`pitchIndex` 为 0 是两个八度五声音阶的最低音，9 是最高音（共 10 个音高）。
+/// 关闭 Pitch snap 时，`continuousSemitones` 保存不落在音阶上的连续音高。
 struct Note: Codable, Hashable {
     var step: Int
     var pitchIndex: Int
