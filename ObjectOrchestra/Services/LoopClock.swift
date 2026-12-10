@@ -5,22 +5,17 @@ import AudioKit
 /// 用 **AudioKit 的 `AppleSequencer`**（底层是苹果的 MusicPlayer）播放画好的循环，
 /// 节拍比用 `Timer` 更稳。
 ///
-/// 工作原理：
-/// - 每个画出来的音都变成 "notes" 轨道上的一个 MIDI 音符。MIDI 通道表示由哪个
-///   物品来演奏（通道 0 = 第一个物品），音符编号表示音高
-///   （60 = 原声，62 = 高两个半音，……）。
-/// - 另一条 "clock" 轨道在每个节拍上都有一个音符（通道 15，音符编号 = 第几拍），
-///   这样画面就知道播放线走到了哪里。
-/// - 两条轨道都发给一个 `MIDICallbackInstrument`，它的回调通过 `SoundEngine`
-///   播放对应物品，并更新播放线。
-/// - 保险机制：如果 iOS 拒绝创建 MIDI 接收端（需要开启 "audio" 后台模式），
-///   音序器会把音符发给苹果内置的 General MIDI 合成器，而不是我们的物品。
-///   这种情况下循环改用 `DispatchSourceTimer` 计时。
+/// AudioKit 在每个十六分音符位置发送一个时钟事件；主线程按该位置的音符表
+/// 播放物体声音，并更新播放线。音高使用 Double，因此 Pitch snap 关闭时
+/// 可以保留连续音高，不受 MIDI 整数音高限制。
+/// MIDI 接收端不可用时，使用 DispatchSourceTimer 驱动同一个事件处理函数。
 /// 使用课上第 4 周讲的 iOS 17 `@Observable` 数据模型。
 @Observable
 final class LoopClock {
     private(set) var playhead = -1
     private(set) var isPlaying = false
+    private var tempo = 90.0
+    private var stepDuration: Double { 60 / tempo / 4 }
     /// 循环每绕回开头一次就加一（用来触发画布上的 Pow 闪光）。
     private(set) var loopCount = 0
     /// 此刻正在发声的物品（用来让 Play 页上的物品发光）。
@@ -28,7 +23,7 @@ final class LoopClock {
 
     @ObservationIgnored weak var sound: SoundEngine?
     private let sequencer = AppleSequencer()
-    private let receiver = MIDICallbackInstrument(midiInputName: "Object Orchestra Loop")
+    private let receiver = MIDICallbackInstrument(midiInputName: "Knickknack Loop")
     @ObservationIgnored private var notesTrack: MusicTrackManager?
     @ObservationIgnored private var clockTrack: MusicTrackManager?
     /// 通道编号 → 物品和它的声音。
@@ -36,7 +31,7 @@ final class LoopClock {
     @ObservationIgnored private var soundURLs: [URL?] = []
     @ObservationIgnored private var activeCounts: [UUID: Int] = [:]
     /// 每个节拍上的音，给保险计时器用：（物品序号，半音数）。
-    @ObservationIgnored private var notesByStep: [[(channel: Int, semitones: Int)]] =
+    @ObservationIgnored private var notesByStep: [[(channel: Int, semitones: Double)]] =
         Array(repeating: [], count: Orchestra.steps)
     @ObservationIgnored private var fallbackTimer: DispatchSourceTimer?
     @ObservationIgnored private var fallbackStep = 0
@@ -44,8 +39,8 @@ final class LoopClock {
     private var usesSequencer: Bool { receiver.midiIn != 0 }
 
     private static let clockChannel: MIDIChannel = 15
-    /// 循环是 16 个八分音符节拍 = 8 拍。
-    private static let loopBeats = Double(Orchestra.steps) / 2
+    /// 循环是 32 个十六分音符节拍 = 8 拍。
+    private static let loopBeats = Double(Orchestra.steps) / 4
 
     init() {
         notesTrack = sequencer.newTrack("notes")
@@ -70,6 +65,8 @@ final class LoopClock {
     /// 根据乐团里画的线重建 MIDI 轨道。播放中调用也没问题。
     func load(_ orchestra: Orchestra, library: OrchestraLibrary) {
         let wasPlaying = isPlaying
+        let tempoChanged = tempo != orchestra.beatsPerMinute
+        tempo = orchestra.beatsPerMinute
         let position = wasPlaying ? sequencer.currentRelativePosition.beats : 0
         if wasPlaying && usesSequencer { sequencer.stop() }
 
@@ -81,28 +78,25 @@ final class LoopClock {
 
         // 音符：每个画出的音对应一个 MIDI 音符；同一物品、同一拍、同一音高只加一次。
         var added = Set<String>()
-        var byStep: [[(channel: Int, semitones: Int)]] = Array(repeating: [], count: Orchestra.steps)
+        var byStep: [[(channel: Int, semitones: Double)]] = Array(repeating: [], count: Orchestra.steps)
         for stroke in orchestra.strokes {
             guard let channel = objectIDs.firstIndex(of: stroke.objectID) else { continue }
             for note in stroke.notes {
-                let key = "\(channel)-\(note.step)-\(note.pitchIndex)"
+                guard Orchestra.pentatonic.indices.contains(note.pitchIndex), (0..<Orchestra.steps).contains(note.step) else { continue }
+                let key = "\(channel)-\(note.step)-\(note.semitones)"
                 guard !added.contains(key) else { continue }
                 added.insert(key)
                 if byStep.indices.contains(note.step) {
-                    byStep[note.step].append((channel, Orchestra.pentatonic[note.pitchIndex]))
+                    byStep[note.step].append((channel, note.semitones))
                 }
-                notesTrack?.add(noteNumber: MIDINoteNumber(SoundEngine.rootNote + Orchestra.pentatonic[note.pitchIndex]),
-                                velocity: 100,
-                                position: AudioKit.Duration(beats: Double(note.step) * 0.5),
-                                duration: AudioKit.Duration(beats: 0.25),
-                                channel: MIDIChannel(channel))
+
             }
         }
         // 时钟：每个节拍一个滴答。
         for step in 0..<Orchestra.steps {
             clockTrack?.add(noteNumber: MIDINoteNumber(step),
                             velocity: 1,
-                            position: AudioKit.Duration(beats: Double(step) * 0.5),
+                            position: AudioKit.Duration(beats: Double(step) * 0.25),
                             duration: AudioKit.Duration(beats: 0.1),
                             channel: Self.clockChannel)
         }
@@ -111,9 +105,13 @@ final class LoopClock {
 
         let length = AudioKit.Duration(beats: Self.loopBeats)
         sequencer.setLength(length)
-        sequencer.setTempo(Orchestra.bpm)
+        sequencer.setTempo(tempo)
         sequencer.enableLooping(length)
 
+        if wasPlaying && !usesSequencer && tempoChanged {
+            fallbackTimer?.cancel()
+            startFallbackTimer()
+        }
         if wasPlaying && usesSequencer {
             sequencer.setTime(position)
             sequencer.play()
@@ -148,16 +146,13 @@ final class LoopClock {
         fallbackStep = 0
         let timer = DispatchSource.makeTimerSource(queue: .main)
         // 从开始时刻起按固定间隔重复，所以循环不会越走越偏。
-        timer.schedule(deadline: .now(), repeating: Orchestra.stepDuration, leeway: .milliseconds(1))
+        timer.schedule(deadline: .now(), repeating: stepDuration, leeway: .milliseconds(1))
         timer.setEventHandler { [weak self] in
             guard let self = self, self.isPlaying else { return }
             let step = self.fallbackStep % Orchestra.steps
             self.fallbackStep += 1
             self.handle(channel: Self.clockChannel, note: MIDINoteNumber(step))
-            for note in self.notesByStep[step] {
-                self.handle(channel: MIDIByte(note.channel),
-                            note: MIDINoteNumber(SoundEngine.rootNote + note.semitones))
-            }
+
         }
         fallbackTimer = timer
         timer.resume()
@@ -171,6 +166,12 @@ final class LoopClock {
             let step = Int(note)
             if step == 0 && playhead >= 0 { loopCount += 1 }
             playhead = step
+            if notesByStep.indices.contains(step) {
+                for item in notesByStep[step] where objectIDs.indices.contains(item.channel) {
+                    sound?.play(url: soundURLs[item.channel], fractionalSemitones: item.semitones)
+                    markActive(objectIDs[item.channel])
+                }
+            }
             return
         }
         let index = Int(channel)
@@ -183,7 +184,7 @@ final class LoopClock {
     private func markActive(_ id: UUID) {
         activeCounts[id, default: 0] += 1
         activeObjects.insert(id)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Orchestra.stepDuration * 0.9) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + stepDuration * 0.9) { [weak self] in
             guard let self = self else { return }
             let remaining = (self.activeCounts[id] ?? 1) - 1
             if remaining <= 0 {

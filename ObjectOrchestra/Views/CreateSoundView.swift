@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 import UIKit
 import Pow
 
@@ -9,13 +10,14 @@ struct CaptureView: View {
     let orchestraID: UUID
     let onAdded: (SoundObject) -> Void
 
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
     @Environment(OrchestraLibrary.self) private var library
     @Environment(SoundEngine.self) private var sound
 
     @State private var selectedItem: PhotosPickerItem?
     @State private var photoData: Data?
     @State private var showCamera = false
+    @State private var showAudioImporter = false
     /// 从背景里抠出来的物品（处理中，或者没找到物品时为 nil）。
     @State private var cutout: UIImage?
     @State private var isLifting = false
@@ -34,48 +36,53 @@ struct CaptureView: View {
     private var currentStep: Int { photoData == nil ? 1 : (hasRecording ? 3 : (name.isEmpty ? 2 : 3)) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Eyebrow(text: "New object · \(currentStep) of 3")
-                        Text("Give an object a voice")
-                            .font(.ooTitle)
-                            .tracking(-0.7)
-                    }
-                    .padding(.bottom, 6)
-
+        VStack(spacing: 0) {
+            HStack {
+                Text("Add an object").font(.system(size: 20))
+                Spacer()
+                Button("Cancel") { onClose() }.font(.system(size: 13)).frame(minWidth: 44, minHeight: 44)
+            }.padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 12)
+            ScrollViewReader { scroll in
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
                     photoStep
                     nameStep
-                    soundStep
+                    soundStep.id("capture-sound")
 
-                    Button(action: add) {
-                        Label("Add to orchestra", systemImage: "plus")
-                            .font(.ooControl)
-                            .frame(maxWidth: .infinity, minHeight: 32)
-                    }
-                    .glassButton(prominent: true)
-                    .disabled(!canAdd)
-                    .padding(.top, 6)
 
-                    Text(canAdd ? "Photos and sounds stay on this iPhone." : "Add a photo and record a sound to finish.")
-                        .font(.ooCaption)
-                        .foregroundStyle(Color.softInk)
-                        .frame(maxWidth: .infinity)
                 }
-                .padding(24)
+                .padding(.horizontal, 18).padding(.bottom, 8)
             }
             .foregroundStyle(Color.ink)
-            .background(DreamyBackground())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+            .clipped()
+            .onAppear {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--preview-capture-bottom") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        scroll.scrollTo("capture-sound", anchor: .bottom)
+                    }
                 }
+                #endif
             }
+            }
+                VStack(spacing: 7) {
+                    Button(action: add) {
+                        Text("Add to orchestra").font(.system(size: 15)).frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(Color(hex: canAdd ? 0xF7F4ED : 0xE4E4E9)).background(Color(hex: canAdd ? 0x34425D : 0x979EAF), in: Capsule())
+                    }.buttonStyle(.plain).disabled(!canAdd)
+                    Text("Add a photo and a sound to finish.").font(.system(size: 11)).foregroundStyle(Color.softInk)
+                }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 16)
             .sheet(isPresented: $showCamera) {
                 CameraPicker(imageData: $photoData, isPresented: $showCamera)
                     .ignoresSafeArea()
+            }
+            .fileImporter(isPresented: $showAudioImporter, allowedContentTypes: [.audio]) { result in
+                do {
+                    let url = try result.get()
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    try sound.importPreview(from: url)
+                } catch { errorMessage = "Choose a readable audio file up to 5 seconds long." }
             }
             .onChange(of: selectedItem) { _, item in
                 Task {
@@ -110,47 +117,26 @@ struct CaptureView: View {
                 sound.discardPreview()
             }
         }
+        .foregroundStyle(Color.ink)
+
     }
 
     // MARK: 第 1 步 · 照片
 
     private var photoStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
+            HStack(spacing: 9) {
                 StepBadge(number: 1, isDone: photoData != nil)
                 VStack(alignment: .leading, spacing: 3) {
-                    Eyebrow(text: "01 · Photo")
-                    Text(photoStatus)
-                        .font(.system(.subheadline, design: .rounded))
+                    Text("PHOTO").font(.system(size: 12, weight: .medium)).tracking(1).foregroundStyle(Color(hex: 0x445473))
                 }
                 Spacer()
-                ZStack {
-                    if let cutout, useCutout {
-                        Image(uiImage: cutout)
-                            .resizable()
-                            .scaledToFit()
-                            .padding(6)
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    } else if let data = photoData, let image = UIImage(data: data) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .overlay {
-                                if isLifting {
-                                    ProgressView().tint(.white)
-                                }
-                            }
-                    } else {
-                        Image(systemName: "camera.macro")
-                            .font(.system(size: 20, weight: .light))
-                            .foregroundStyle(Color.softInk)
-                    }
+                if photoData != nil {
+                    Group {
+                        if let cutout, useCutout { Image(uiImage: cutout).resizable().scaledToFit() }
+                        else if let data = photoData, let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFit() }
+                    }.frame(width: 32, height: 32)
                 }
-                .frame(width: 52, height: 52)
-                .clipShape(Circle())
-                .padding(4)
-                .glassSurface(Circle())
-                .changeEffect(.shine(duration: 0.8), value: cutout != nil)
             }
             if cutout != nil {
                 // 如果抠图漏掉了物品的一部分，用户可以改用完整照片。
@@ -160,92 +146,106 @@ struct CaptureView: View {
                 }
                 .tint(Color.ink)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if cameraAvailable {
                     Button {
                         showCamera = true
                     } label: {
-                        Label(photoData == nil ? "Take photo" : "Retake", systemImage: "camera")
+                        HStack(spacing: 7) { PrototypeIcon(name: "camera", size: 17); Text(photoData == nil ? "Take photo" : "Retake") }
                             .font(.ooControl)
                             .frame(maxWidth: .infinity, minHeight: 28)
                     }
-                    .glassButton()
+                    .buttonStyle(PrototypeButtonStyle())
                 }
                 PhotosPicker(selection: $selectedItem, matching: .images) {
-                    Label(cameraAvailable ? "Library" : "Choose photo", systemImage: "photo.on.rectangle")
+                    HStack(spacing: 7) { PrototypeIcon(name: "images", size: 17); Text(cameraAvailable ? "Library" : "Choose photo") }
                         .font(.ooControl)
                         .frame(maxWidth: .infinity, minHeight: 28)
                 }
-                .glassButton()
+                .buttonStyle(PrototypeButtonStyle())
             }
+            Text(photoData == nil ? "No photo selected" : photoStatus)
+                .font(.system(size: 11)).foregroundStyle(Color(hex: 0x53627B))
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(18)
-        .frostedCard(radius: 18)
+        .padding(14)
+        .prototypeGroup()
     }
 
     // MARK: 第 2 步 · 名字
 
     private var nameStep: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 9) {
                 StepBadge(number: 2, isDone: !name.trimmingCharacters(in: .whitespaces).isEmpty)
-                Eyebrow(text: "02 · Name")
+                Text("NAME").font(.system(size: 12, weight: .medium)).tracking(1).foregroundStyle(Color(hex: 0x445473))
             }
-            TextField("Cup, Keys, Book…", text: $name)
-                .font(.system(.body, design: .rounded))
-                .textInputAutocapitalization(.words)
-                .submitLabel(.done)
-                .padding(.horizontal, 18)
-                .frame(minHeight: 46)
-                .glassSurface(Capsule())
+            TextField("", text: $name, prompt: Text("Cup, Keys, Book...").foregroundStyle(Color(hex: 0x757575)))
+                .font(.system(size: 16)).textInputAutocapitalization(.words).submitLabel(.done)
+                .padding(.horizontal, 16).frame(minHeight: 48)
+                .background(Color(hex: 0xF5F5F1).opacity(0.52), in: RoundedRectangle(cornerRadius: 24))
                 .accessibilityLabel("Object name")
-                .onChange(of: name) { _, newValue in
-                    if newValue.count > 16 { name = String(newValue.prefix(16)) }
-                }
-        }
-        .padding(18)
-        .frostedCard(radius: 18)
+                .onChange(of: name) { _, value in if value.count > 16 { name = String(value.prefix(16)) } }
+        }.padding(14).prototypeGroup()
     }
 
     // MARK: 第 3 步 · 声音
 
     private var soundStep: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 14) {
+            HStack(spacing: 9) {
                 StepBadge(number: 3, isDone: hasRecording)
-                Eyebrow(text: "03 · Sound")
+                Text("SOUND").font(.system(size: 12, weight: .medium)).tracking(1).foregroundStyle(Color(hex: 0x445473))
                 Spacer()
-                Eyebrow(text: String(format: "%.1f / %.0f s", sound.secondsRecorded, SoundEngine.maxRecordingSeconds),
-                        color: sound.isRecording ? Palette.deep(3) : Color.ink.opacity(0.7))
+                if sound.isRecording {
+                    Text(String(format: "%.1f / 5 s", sound.secondsRecorded)).font(.system(size: 11)).monospacedDigit()
+                }
             }
 
+            VStack(spacing: 12) {
             Button(action: toggleRecording) {
                 ZStack {
                     if sound.isRecording {
                         RecordingWaves(level: sound.level, color: Palette.glass(3))
-                            .frame(width: 200, height: 200)
+                            .frame(width: 80, height: 80)
                             .transition(.opacity)
                     }
-                    Image(systemName: sound.isRecording ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 28, weight: .medium))
+                    VStack(spacing: 6) {
+                        PrototypeIcon(name: sound.isRecording ? "stop" : "mic", size: 27)
+                        Text(sound.isRecording ? "Stop" : hasRecording ? "Record again" : "Record").font(.system(size: 11))
+                    }
                         .foregroundStyle(.white)
-                        .frame(width: 84, height: 84)
-                        .glassSurface(Circle(), tint: sound.isRecording ? Palette.deep(3) : Color.ink, interactive: true)
+                        .frame(width: 80, height: 80)
+                        .background(sound.isRecording ? Color(hex: 0x9A5364) : Color(hex: 0x34425D), in: Circle())
                         .scaleEffect(1 + CGFloat(sound.level) * 0.12)
                         .animation(.easeOut(duration: 0.08), value: sound.level)
                 }
-                .frame(width: 200, height: 200)
+                .frame(width: 80, height: 80)
                 .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
+            .padding(.top, 10).padding(.bottom, 4)
             .accessibilityLabel(sound.isRecording ? "Stop recording" : "Record sound")
 
             Text(statusText)
-                .font(.ooCaption)
-                .foregroundStyle(Color.softInk)
-                .multilineTextAlignment(.center)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.ink)
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            }
 
+            HStack(spacing: 8) {
+                Button("Upload audio") { showAudioImporter = true }
+                Button("Use demo sound") {
+                    do {
+                        guard let url = Bundle.main.url(forResource: "demo_cup", withExtension: "wav") else { return }
+                        try sound.importPreview(from: url)
+                    } catch { errorMessage = "The demo sound could not be loaded." }
+                }
+            }.font(.system(size: 12)).buttonStyle(.plain).underline().frame(minHeight: 44)
+
+            Text(hasRecording ? "Sound ready" : "No sound selected")
+                .font(.system(size: 11)).foregroundStyle(Color(hex: 0x53627B))
+                .frame(maxWidth: .infinity, alignment: .leading)
             if hasRecording {
                 Button {
                     sound.play(url: sound.previewURL)
@@ -253,11 +253,11 @@ struct CaptureView: View {
                     Label("Listen", systemImage: "play.fill")
                         .font(.ooControl)
                 }
-                .glassButton()
+                .buttonStyle(PrototypeButtonStyle())
             }
         }
-        .padding(22)
-        .frostedCard(radius: 28, glow: sound.isRecording || hasRecording ? Palette.deep(3) : nil)
+        .padding(14)
+        .prototypeGroup()
         // Pow：录到声音时，一道光扫过卡片，手机同时震动确认。
         .changeEffect(.shine(duration: 0.8), value: goodRecordings)
         .changeEffect(.feedback(hapticNotification: .success), value: goodRecordings)
@@ -270,7 +270,7 @@ struct CaptureView: View {
         if hasRecording {
             return "Got it! Listen back, or tap the mic to try again."
         }
-        return "Tap the mic, then knock, tap, shake or scratch your object."
+        return "Choose a sound or record up to 5 seconds."
     }
 
     private func toggleRecording() {
@@ -282,7 +282,7 @@ struct CaptureView: View {
             if !success {
                 offerSettings = SoundEngine.microphoneDenied
                 errorMessage = offerSettings
-                    ? "Object Orchestra needs the microphone to record your object. You can turn it on in Settings."
+                    ? "Knickknack needs the microphone to record your object. You can turn it on in Settings."
                     : "Recording couldn't start. Try again."
             }
         }
@@ -338,7 +338,7 @@ struct CaptureView: View {
             let object = try library.addObject(to: orchestraID, name: name, photo: photo,
                                                isCutout: useLifted, recordingURL: url)
             onAdded(object)
-            dismiss()
+            onClose()
         } catch {
             offerSettings = false
             errorMessage = error.localizedDescription
@@ -363,9 +363,9 @@ private struct StepBadge: View {
                     .foregroundStyle(Color.ink)
             }
         }
-        .frame(width: 30, height: 30)
-        .background(Circle().fill(isDone ? Color.ink : Color.white.opacity(0.6)))
-        .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1))
+        .frame(width: 27, height: 27)
+        .background(Circle().fill(isDone ? Color.ink : Color.clear))
+        .overlay(Circle().stroke(Color.white.opacity(0.6), lineWidth: 1))
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isDone)
     }
 }
@@ -450,5 +450,12 @@ struct CameraPicker: UIViewControllerRepresentable {
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.isPresented = false
         }
+    }
+}
+
+private extension View {
+    func prototypeGroup() -> some View {
+        self.background(Color(hex: 0xF2F3EF).opacity(0.27), in: RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.4), lineWidth: 1))
     }
 }

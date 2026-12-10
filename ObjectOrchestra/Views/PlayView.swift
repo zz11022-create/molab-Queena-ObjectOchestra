@@ -1,290 +1,162 @@
 import SwiftUI
 import UIKit
-import Pow
 
-/// 手指在哪个物品（泳道）的哪个音点上。`dot == -1` 表示按在物品本身。
-struct HitKey: Hashable {
-    let lane: Int
-    let dot: Int
-}
-
-/// 共用的布局计算，保证画出来的位置和触摸判断永远一致。
-private struct LaneLayout {
-    let size: CGSize
-    static let gap: CGFloat = 12
-    static let inset: CGFloat = 18
-
-    var laneHeight: CGFloat { size.height / CGFloat(Orchestra.maxObjects) }
-    var cardHeight: CGFloat { max(0, laneHeight - Self.gap) }
-    var objectSize: CGFloat { max(44, min(cardHeight - 28, 64)) }
-    var objectCenterX: CGFloat { Self.inset + objectSize / 2 }
-    var stringStart: CGFloat { Self.inset + objectSize + 20 }
-    var stringEnd: CGFloat { size.width - Self.inset }
-    var dotSpacing: CGFloat { max(1, (stringEnd - stringStart) / CGFloat(Orchestra.pitchCount)) }
-
-    func laneCenterY(_ lane: Int) -> CGFloat { laneHeight * (CGFloat(lane) + 0.5) }
-    func dotX(_ index: Int) -> CGFloat { stringStart + dotSpacing * (CGFloat(index) + 0.5) }
-    /// 音点从低（左）到高（右）逐渐升高，一眼就能看出音高。
-    func dotY(_ index: Int, lane: Int) -> CGFloat { laneCenterY(lane) + 12 - CGFloat(index) * 6 }
-    func labelY(_ lane: Int) -> CGFloat { laneCenterY(lane) - cardHeight / 2 + 20 }
-
-    func hit(_ point: CGPoint, laneCount: Int) -> HitKey? {
-        guard point.y >= 0, point.x >= 0 else { return nil }
-        let lane = Int(point.y / laneHeight)
-        guard lane < laneCount else { return nil }
-        if point.x < stringStart - 10 { return HitKey(lane: lane, dot: -1) }
-        let dot = min(Orchestra.pitchCount - 1, max(0, Int((point.x - stringStart) / dotSpacing)))
-        return HitKey(lane: lane, dot: dot)
-    }
-}
-
-/// 记住每根手指上一次在哪个音点上，这样滑过时每个音点只触发一次。
-private final class TouchTracker {
-    var lastHit: [ObjectIdentifier: HitKey] = [:]
-}
-
-/// Play 模式：每个物品放在一张磨砂卡片上，带一串 5 个五声音阶音点。
-/// 点玻璃球播放原声，点击或滑过音点演奏旋律。
-/// 支持多根手指同时演奏。
 struct PlayView: View {
     let orchestra: Orchestra
     let isEditing: Bool
-    /// 在循环当前节拍上发声的物品（它们会跟着循环发光）。
     let activeObjects: Set<UUID>
-    /// 在循环里画了线的物品。
     let inLoopObjects: Set<UUID>
     @Binding var helloObjectID: UUID?
     let onFirstTouch: () -> Void
     let onAdd: () -> Void
     let onRename: (SoundObject) -> Void
     let onRemove: (SoundObject) -> Void
-
+    let onEdit: () -> Void
     @Environment(OrchestraLibrary.self) private var library
     @Environment(SoundEngine.self) private var sound
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @State private var lit: Set<HitKey> = []
-    @State private var tracker = TouchTracker()
-    @State private var reportedFirstTouch = false
-    /// 这些计数变化时触发 Pow 动效。
-    @State private var hits: [UUID: Int] = [:]
-    @State private var hellos: [UUID: Int] = [:]
+    @State private var register = 0
+    @State private var lit: [UUID: Int] = [:]
+    @State private var touches: [ObjectIdentifier: Int] = [:]
+    @State private var feedback = ""
 
     var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Button(isEditing ? "Done" : "Edit", action: onEdit)
+                        .buttonStyle(.plain).frame(minWidth: 52, minHeight: 44).disabled(orchestra.objects.isEmpty)
+                    Spacer(minLength: 0)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("Tempo").font(.system(size: 13))
+                        Text("BPM").font(.system(size: 10)).foregroundStyle(Color(hex: 0x505B72))
+                    }
+                    HStack(spacing: 0) {
+                        Button { library.setTempo(orchestra.beatsPerMinute - 5, in: orchestra.id) } label: {
+                            Text("−").font(.system(size: 21)).frame(width: 44, height: 44)
+                        }.accessibilityLabel("Decrease tempo")
+                        TextField("90", value: Binding(get: { Int(orchestra.beatsPerMinute) }, set: { library.setTempo(Double($0), in: orchestra.id) }), format: .number)
+                            .keyboardType(.numberPad).multilineTextAlignment(.center).font(.system(size: 16))
+                            .frame(width: 52, height: 44).background(Color(hex: 0xEDF0F2).opacity(0.44), in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityLabel("Tempo in BPM")
+                        Button { library.setTempo(orchestra.beatsPerMinute + 5, in: orchestra.id) } label: {
+                            Text("+").font(.system(size: 21)).frame(width: 44, height: 44)
+                        }.accessibilityLabel("Increase tempo")
+                    }
+
+                }.buttonStyle(.plain).padding(.bottom,10)
+                HStack {
+                    Text("YOUR OBJECTS").tracking(0.3)
+                    Spacer()
+                    Text("\(orchestra.objects.count) / 4")
+                }.font(.system(size:11)).frame(minHeight:20).padding(.vertical,12)
+                    .overlay(alignment:.bottom) { Rectangle().fill(Color.ink.opacity(0.18)).frame(height:1) }
+                HStack(spacing:4) {
+                    octave("Lower octave",value:0)
+                    octave("Higher octave",value:1)
+                }.padding(4).background(Color(hex:0xEDF0F1).opacity(0.33),in:Capsule()).padding(.top,14).padding(.bottom,12)
+                ForEach(orchestra.objects) { object in row(object) }
+                if orchestra.objects.count < 4 {
+                    Button(action:onAdd) {
+                        HStack(spacing:8) {
+                            Image(systemName:"plus").font(.system(size:26,weight:.light))
+                                .frame(width:83,height:90)
+                                .background(RadialGradient(colors:[Color.white.opacity(0.4),.clear],center:.center,startRadius:0,endRadius:45))
+                            VStack(alignment:.leading,spacing:5) {
+                                Text("Add an object").font(.system(size:16,weight:.medium))
+                                Text("Photo + sound → your next instrument").font(.system(size:13)).foregroundStyle(Color.softInk)
+                                HStack {
+                                    ForEach(0..<5) { i in
+                                        Text("·").font(.system(size:20)).frame(width:32,height:32)
+                                            .overlay(Circle().stroke(Color.softInk.opacity(0.25),style:StrokeStyle(lineWidth:1,dash:[3,3])))
+                                            .offset(y:CGFloat(i)*(-4))
+                                        if i<4 { Spacer(minLength:0) }
+                                    }
+                                }.frame(height:45,alignment:.bottom)
+                            }
+                        }.padding(.top,20).padding(.bottom,12).frame(maxWidth:.infinity,alignment:.leading)
+                    }.buttonStyle(.plain)
+                    .overlay(alignment:.bottom) { Rectangle().fill(Color.ink.opacity(0.13)).frame(height:1) }
+                }
+                Text(feedback).font(.system(size:12)).foregroundStyle(Color.softInk)
+                    .frame(maxWidth:.infinity,minHeight:28,alignment:.leading).padding(.top,13)
+            }.padding(.bottom,12)
+        }
+        .onChange(of:helloObjectID) { _, id in
+            if let object=orchestra.objects.first(where:{$0.id==id}) { play(object,pitch:0);helloObjectID=nil }
+        }
+    }
+
+    private func octave(_ title:String,value:Int) -> some View {
+        Button { register=value;touches.removeAll() } label: {
+            Text(title).font(.system(size:13)).frame(maxWidth:.infinity,minHeight:44)
+                .foregroundStyle(register==value ? Color.white : Color(hex:0x3D4E6B))
+                .background(register==value ? Color(hex:0x34425C) : .clear,in:Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(register==value ? .isSelected : [])
+    }
+
+    private func row(_ object:SoundObject) -> some View {
+        HStack(spacing:8) {
+            Button { play(object,pitch:0) } label: {
+                ObjectArtwork(object:object,size:80).frame(width:83,height:102)
+            }.buttonStyle(.plain).accessibilityLabel("Play original \(object.name)")
+            VStack(alignment:.leading,spacing:4) {
+                if isEditing {
+                    HStack {
+                        Button(object.name) { onRename(object) }.font(.system(size:16))
+                        Spacer()
+                        Button("Remove",role:.destructive) { onRemove(object) }.font(.system(size:13))
+                    }.frame(minHeight:44)
+                } else {
+                    Text(object.name).font(.system(size:16,weight:.medium)).tracking(-0.3)
+                    Text(object.isBundled ? "Demo sound" : "Your recording").font(.system(size:13)).lineSpacing(4).frame(minHeight: 19.5).foregroundStyle(Color(hex:0x505B72))
+                }
+                notes(object)
+            }.frame(maxWidth:.infinity,alignment:.leading)
+        }.frame(minHeight: 110).padding(.top,22).padding(.bottom,18)
+            .overlay(alignment:.bottom) { Rectangle().fill(Color.ink.opacity(0.13)).frame(height:1) }
+    }
+
+    private func notes(_ object:SoundObject) -> some View {
         GeometryReader { proxy in
-            let layout = LaneLayout(size: proxy.size)
-            let count = orchestra.objects.count
-
-            ZStack(alignment: .topLeading) {
-                ForEach(0..<Orchestra.maxObjects, id: \.self) { lane in
-                    if lane < count {
-                        objectLane(orchestra.objects[lane], lane: lane, layout: layout)
-                    } else if lane == count && !orchestra.isDemo {
-                        addLane(lane: lane, layout: layout)
+            let spacing=max(0,(proxy.size.width-44)/4)
+            ZStack(alignment:.topLeading) {
+                Path { p in
+                    p.move(to:CGPoint(x:20,y:48));p.addLine(to:CGPoint(x:proxy.size.width-20,y:20))
+                }.stroke(Color(hex:0x56648B).opacity(0.2),lineWidth:1)
+                ForEach(0..<5) { i in
+                    let pitch=i+register*5
+                    let n=Orchestra.pentatonic[pitch]
+                    Text(n==0 ? "0" : "+\(n)").font(.system(size:12))
+                        .foregroundStyle(lit[object.id]==pitch ? .white : Color(hex:0x394460))
+                        .frame(width:36,height:36)
+                        .background(lit[object.id]==pitch ? Color(hex:0x394766) : Color(hex:0xECEDF1).opacity(0.79),in:Circle())
+                        .shadow(color:Color.ink.opacity(0.08),radius:2,y:2)
+                        .frame(width:44,height:44)
+                        .position(x:22+CGFloat(i)*spacing,y:50-CGFloat(i)*5)
+                        .accessibilityLabel("\(object.name), plus \(n) semitones")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { play(object,pitch:pitch) }
+                }
+                if !isEditing {
+                    MultiTouchSurface { id,point,phase in
+                        if phase == .ended || phase == .cancelled { touches[id]=nil;return }
+                        guard point.x>=0,point.x<=proxy.size.width,point.y>=0,point.y<=72 else { touches[id]=nil;return }
+                        let i=min(4,max(0,Int((point.x-22)/max(1,spacing)+0.5)))+register*5
+                        if touches[id] != i { touches[id]=i;play(object,pitch:i) }
                     }
                 }
-
-                // 触摸层只覆盖有物品的泳道，
-                // 这样下面的"Add an object"泳道依然可以点。
-                if !isEditing && count > 0 {
-                    MultiTouchSurface { id, point, phase in
-                        handleTouch(id: id, point: point, phase: phase, layout: layout)
-                    }
-                    .frame(width: proxy.size.width, height: layout.laneHeight * CGFloat(count))
-                }
             }
-        }
-        .onChange(of: helloObjectID) { _, id in
-            guard let id = id, let lane = orchestra.objects.firstIndex(where: { $0.id == id }) else { return }
-            hellos[id, default: 0] += 1
-            trigger(HitKey(lane: lane, dot: -1))
-            helloObjectID = nil
-        }
+        }.frame(height:72)
     }
 
-    // MARK: 泳道
-
-    private func objectLane(_ object: SoundObject, lane: Int, layout: LaneLayout) -> some View {
-        let centerY = layout.laneCenterY(lane)
-        let deep = Palette.deep(object.colorIndex)
-        let objectLit = lit.contains(HitKey(lane: lane, dot: -1)) || activeObjects.contains(object.id)
-        let state: String = objectLit ? "● Playing" : (inLoopObjects.contains(object.id) ? "In loop" : "")
-
-        return ZStack(alignment: .topLeading) {
-            // 磨砂卡片（内容层）
-            Color.clear
-                .frame(width: layout.size.width, height: layout.cardHeight)
-                .frostedCard(radius: 28, glow: objectLit ? deep : nil)
-                .position(x: layout.size.width / 2, y: centerY)
-                .animation(.easeOut(duration: 0.2), value: objectLit)
-
-            // 名字和状态
-            HStack {
-                Button {
-                    if isEditing { onRename(object) }
-                } label: {
-                    HStack(spacing: 4) {
-                        Eyebrow(text: object.name, color: .ink)
-                        if isEditing {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Color.ink)
-                        }
-                    }
-                    .frame(minHeight: 28)
-                }
-                .buttonStyle(.plain)
-                .disabled(!isEditing)
-                Spacer()
-                Eyebrow(text: state, color: objectLit ? deep : Color.ink.opacity(0.7))
-            }
-            .frame(width: max(0, layout.stringEnd - layout.stringStart))
-            .position(x: (layout.stringStart + layout.stringEnd) / 2, y: layout.labelY(lane))
-
-            // 琴弦
-            Capsule()
-                .fill(Color.white.opacity(0.8))
-                .frame(width: max(0, layout.stringEnd - layout.stringStart), height: 1.5)
-                .position(x: (layout.stringStart + layout.stringEnd) / 2, y: centerY + 4)
-
-            // 5 个音点：小玻璃珠，随音高升高、变大
-            ForEach(0..<Orchestra.pitchCount, id: \.self) { dot in
-                let dotLit = lit.contains(HitKey(lane: lane, dot: dot))
-                let diameter = 18 + CGFloat(dot) * 1.5
-                Circle()
-                    .fill(dotLit ? AnyShapeStyle(deep) : AnyShapeStyle(Color.white.opacity(0.5)))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.95), lineWidth: 1))
-                    .frame(width: diameter, height: diameter)
-                    .scaleEffect(dotLit ? 1.45 : 1)
-                    .shadow(color: deep.opacity(dotLit ? 0.9 : 0.2), radius: dotLit ? 12 : 3, y: dotLit ? 0 : 2)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.5), value: dotLit)
-                    .position(x: layout.dotX(dot), y: layout.dotY(dot, lane: lane))
-            }
-
-            // 物品：一个带颜色的玻璃球，轻轻漂浮
-            floatingObject(object, lane: lane, size: layout.objectSize, isLit: objectLit)
-                .position(x: layout.objectCenterX, y: centerY)
-
-            if isEditing {
-                Button { onRemove(object) } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 24))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Color.white, Color.ink)
-                }
-                .buttonStyle(.plain)
-                .frame(width: 44, height: 44)
-                .position(x: layout.objectCenterX + layout.objectSize / 2 - 4,
-                          y: centerY - layout.objectSize / 2 + 4)
-                .accessibilityLabel("Remove \(object.name)")
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func floatingObject(_ object: SoundObject, lane: Int, size: CGFloat, isLit: Bool) -> some View {
-        let glassColor = Palette.glass(object.colorIndex)
-        return TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
-            let time = context.date.timeIntervalSinceReferenceDate
-            let bob = reduceMotion ? 0 : sin(time * 2 * .pi / 3.6 + Double(lane) * 1.4) * 2.5
-
-            ZStack {
-                // 玻璃后面的柔和彩色光，发声时更亮
-                Circle()
-                    .fill(glassColor)
-                    .frame(width: size, height: size)
-                    .blur(radius: 16)
-                    .opacity(isLit ? 0.9 : 0.35)
-                    .scaleEffect(isLit ? 1.3 : 1.0)
-                GlassOrb(object: object, size: size)
-                    .scaleEffect(isLit && !reduceMotion ? 1.08 : 1.0)
-            }
-            .offset(y: bob)
-            .animation(.spring(response: 0.25, dampingFraction: 0.45), value: isLit)
-        }
-        .frame(width: size * 1.4, height: size * 1.4)
-        // Pow：每次演奏时，波纹从球里荡开，手机轻轻震一下……
-        .changeEffect(.ping(shape: Circle(), style: glassColor, count: 2), value: hits[object.id, default: 0])
-        .changeEffect(.feedback(hapticImpact: .light), value: hits[object.id, default: 0])
-        // ……新物品打招呼时迸出闪光。
-        .changeEffect(.spray(origin: .center) {
-            Image(systemName: "sparkle")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-        }, value: hellos[object.id, default: 0])
-        .accessibilityLabel("Play \(object.name)")
-    }
-
-    private func addLane(lane: Int, layout: LaneLayout) -> some View {
-        Button(action: onAdd) {
-            HStack(spacing: 18) {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(Color.ink)
-                    .frame(width: layout.objectSize, height: layout.objectSize)
-                    .glassSurface(Circle(), interactive: true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(lane == 0 ? "Add your first object" : "Add an object")
-                        .font(.system(.body, design: .rounded))
-                    Text("Photo and a short sound")
-                        .font(.ooCaption)
-                        .foregroundStyle(Color.softInk)
-                }
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(Color.ink)
-            .padding(.leading, LaneLayout.inset)
-            .frame(width: layout.size.width, height: layout.cardHeight)
-            .background {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.95), style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
-                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .position(x: layout.size.width / 2, y: layout.laneCenterY(lane))
-    }
-
-    // MARK: 触摸处理
-
-    private func handleTouch(id: ObjectIdentifier, point: CGPoint, phase: UITouch.Phase, layout: LaneLayout) {
-        switch phase {
-        case .began, .moved:
-            let key = layout.hit(point, laneCount: orchestra.objects.count)
-            if key != tracker.lastHit[id] {
-                tracker.lastHit[id] = key
-                if let key = key { trigger(key) }
-            }
-        default:
-            tracker.lastHit[id] = nil
-        }
-    }
-
-    private func trigger(_ key: HitKey) {
-        guard orchestra.objects.indices.contains(key.lane) else { return }
-        let object = orchestra.objects[key.lane]
-        let semitones = key.dot >= 0 ? Orchestra.pentatonic[key.dot] : 0
-        sound.play(url: library.soundURL(for: object), semitones: semitones)
-        hits[object.id, default: 0] += 1
-
-        flash(key)
-        if key.dot >= 0 { flash(HitKey(lane: key.lane, dot: -1)) }
-
-        if !reportedFirstTouch {
-            reportedFirstTouch = true
-            onFirstTouch()
-        }
-    }
-
-    private func flash(_ key: HitKey) {
-        lit.insert(key)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            lit.remove(key)
-        }
+    private func play(_ object:SoundObject,pitch:Int) {
+        sound.play(url:library.soundURL(for:object),semitones:Orchestra.pentatonic[pitch])
+        lit[object.id]=pitch
+        feedback="\(object.name) · +\(Orchestra.pentatonic[pitch]) semitones"
+        onFirstTouch()
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.18) { if lit[object.id]==pitch { lit[object.id]=nil } }
     }
 }
-
 // MARK: - 多点触控
 
 /// 一个透明的 UIKit 视图，分别报告每根手指的位置。

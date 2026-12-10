@@ -1,15 +1,12 @@
 import SwiftUI
 import Pow
 
-/// Draw 模式：选一个物品当画笔来画。从左到右是时间，从上到下是音高。
-/// 线条会吸附到 16 个节拍和 5 个五声音阶音上，所以画什么都在拍子上、都不走调。
+/// Horizontal = time; vertical = pitch. The open canvas keeps guides local to the gesture.
 struct DrawView: View {
     let orchestra: Orchestra
     var clock: LoopClock
-
     @Environment(OrchestraLibrary.self) private var library
     @Environment(SoundEngine.self) private var sound
-
     @State private var brushID: UUID?
     @State private var livePoints: [NormalizedPoint] = []
     @State private var lastLiveCell: Note?
@@ -19,254 +16,162 @@ struct DrawView: View {
     }
 
     var body: some View {
-        VStack(spacing: 18) {
-            if orchestra.objects.isEmpty {
-                emptyState
-            } else {
-                canvasCard
-                brushPalette
-            }
-        }
-    }
-
-    // MARK: 画布卡片
-
-    private var canvasCard: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Eyebrow(text: "Loop · 2 bars")
-                Spacer()
-                Eyebrow(text: clock.isPlaying ? "● Beat \(clock.playhead / 2 + 1)" : "Stopped", color: .ink)
-            }
-            HStack(spacing: 6) {
-                VStack {
-                    Eyebrow(text: "High", color: .softInk)
-                    Spacer()
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.softInk)
-                    Spacer()
-                    Eyebrow(text: "Low", color: .softInk)
+        VStack(spacing: 14) {
+            canvas.frame(maxHeight: .infinity)
+                .background(LinearGradient(colors: [Color(hex: 0xEFF1F1).opacity(0.1), Color(hex: 0xE7EAF0).opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color(hex: 0xF2F3F1).opacity(0.33), lineWidth: 1))
+                .overlay(alignment: .top) {
+                    VStack(spacing: 8) {
+                        HStack { Text("↑ Higher pitch"); Spacer(); Text("Time →") }.opacity(livePoints.isEmpty ? 1 : 0)
+                        HStack { Spacer(); Text(clock.isPlaying ? "Bar \(max(0, clock.playhead) / 16 + 1) / 2 · Beat \(max(0, clock.playhead) % 16 / 4 + 1) / 4" : "2 bars · \(Int(orchestra.beatsPerMinute)) BPM") }
+                    }.font(.system(size: 11)).tracking(0.3).foregroundStyle(Color(hex: 0x53617A))
+                        .padding(.horizontal, 16).padding(.top, 14).allowsHitTesting(false)
                 }
-                .frame(width: 30)
-                canvas
-            }
-            HStack(spacing: 0) {
-                ForEach(1...8, id: \.self) { beat in
-                    let isCurrent = clock.isPlaying && clock.playhead / 2 + 1 == beat
-                    Text("\(beat)")
-                        .font(.system(size: 10, weight: isCurrent ? .semibold : .regular, design: .monospaced))
-                        .foregroundStyle(isCurrent ? Color.ink : Color.softInk)
-                        .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    HStack { Text("BAR 1"); Spacer(); Text("BAR 2") }.font(.system(size: 11)).tracking(0.3)
+                        .foregroundStyle(Color(hex: 0x4C5B78)).padding(.horizontal, 16).padding(.bottom, 12).allowsHitTesting(false)
                 }
-            }
-            .padding(.leading, 36)
-        }
-        .padding(20)
-        .frostedCard(radius: 36)
-        // Pow：循环每绕回开头一次，一道光扫过卡片。
-        .changeEffect(.shine(duration: 0.9), value: clock.loopCount)
+            brushPalette.frame(height: 102, alignment: .top)
+        }.padding(.bottom, 10)
     }
 
     private var canvas: some View {
         GeometryReader { proxy in
-            let size = proxy.size
-            Canvas { context, canvasSize in
-                drawGrid(in: &context, size: canvasSize)
-                drawPlayhead(in: &context, size: canvasSize)
+            Canvas { context, size in
+                drawGuides(in: &context, size: size)
+                drawPlayhead(in: &context, size: size)
                 for stroke in orchestra.strokes {
-                    drawStroke(stroke, in: &context, size: canvasSize)
+                    guard let object = orchestra.objects.first(where: { $0.id == stroke.objectID }) else { continue }
+                    drawLine(stroke.points, index: object.colorIndex, in: &context, size: size)
+                    for note in stroke.notes where clock.isPlaying && note.step == clock.playhead {
+                        let x = (CGFloat(note.step) + 0.5) * size.width / CGFloat(Orchestra.steps)
+                        let near = stroke.points.filter { min(31, Int($0.x * 32)) == note.step }
+                        let y = near.isEmpty ? (CGFloat(9 - note.pitchIndex) + 0.5) * size.height / 10 : near.map(\.y).reduce(0,+) / Double(near.count) * size.height
+                        let center = CGPoint(x: x, y: y)
+                        context.fill(Path(ellipseIn: CGRect(x: x - 19, y: y - 19, width: 38, height: 38)), with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF5DC).opacity(0.67), Color(hex: 0xBDDFEA).opacity(0.63), Color(hex: 0xE8B8D3).opacity(0.36), .clear]), center: center, startRadius: 1, endRadius: 19))
+                        context.fill(Path(ellipseIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6)), with: .color(Color(hex: 0xF9F4ED)))
+                    }
                 }
-                if let brush = brush, livePoints.count > 0 {
-                    drawLine(livePoints, color: Palette.deep(brush.colorIndex), in: &context, size: canvasSize)
-                }
+                if let brush { drawLine(livePoints, index: brush.colorIndex, in: &context, size: size) }
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        draw(at: value.location, size: size)
-                    }
-                    .onEnded { _ in
-                        finishStroke()
-                    }
-            )
-        }
-        .overlay(alignment: .center) {
-            if orchestra.strokes.isEmpty && livePoints.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "scribble.variable")
-                        .font(.system(size: 28, weight: .light))
-                    Text("Draw a line here")
-                        .font(.system(.body, design: .rounded))
-                    Text("Higher means higher notes")
-                        .font(.ooCaption)
-                        .foregroundStyle(Color.softInk)
+            .gesture(DragGesture(minimumDistance: 0).onChanged { draw(at: $0.location, size: proxy.size) }.onEnded { _ in finishStroke() })
+            .overlay(alignment: .topLeading) {
+                if let cell = lastLiveCell, let point = livePoints.last {
+                    let quantized = orchestra.pitchSnap ?? true
+                    let pitch = quantized ? Double(Orchestra.pentatonic[cell.pitchIndex]) : Orchestra.continuousPitch(at: point.y)
+                    Text(String(format: quantized ? "+%.0f st · step %d" : "+%.1f st · step %d", pitch, cell.step + 1))
+                        .font(.system(size: 12)).monospacedDigit().foregroundStyle(Color(hex: 0xF5F4EF))
+                        .padding(.vertical, 7).padding(.horizontal, 10)
+                        .background(Color(hex: 0x34435D).opacity(0.91), in: RoundedRectangle(cornerRadius: 13)).fixedSize()
+                        .position(x: max(70, min(proxy.size.width - 70, point.x * proxy.size.width)), y: max(49, point.y * proxy.size.height - 17) - 14)
+                        .allowsHitTesting(false)
                 }
-                .foregroundStyle(Color.ink.opacity(0.8))
-                .allowsHitTesting(false)
+            }
+        }.clipShape(RoundedRectangle(cornerRadius: 26))
+        .overlay {
+            if orchestra.strokes.isEmpty && livePoints.isEmpty {
+                Text(orchestra.objects.isEmpty ? "Add an object to start" : "Tap or draw here")
+                    .font(.system(size: 20)).foregroundStyle(Color.softInk).multilineTextAlignment(.center).padding(16).allowsHitTesting(false)
             }
         }
+        .accessibilityLabel("Drawing canvas. Horizontal is time, vertical is pitch. Two bars, ten pitches.")
     }
 
-    private func cellRect(step: Int, pitchIndex: Int, size: CGSize) -> CGRect {
-        let cellWidth = size.width / CGFloat(Orchestra.steps)
-        let cellHeight = size.height / CGFloat(Orchestra.pitchCount)
-        let row = Orchestra.pitchCount - 1 - pitchIndex
-        return CGRect(x: CGFloat(step) * cellWidth, y: CGFloat(row) * cellHeight, width: cellWidth, height: cellHeight)
-    }
-
-    private func drawGrid(in context: inout GraphicsContext, size: CGSize) {
-        // 音高行：白色虚线，在磨砂玻璃上看得清。
-        for row in 0..<Orchestra.pitchCount {
-            let y = size.height * (CGFloat(row) + 0.5) / CGFloat(Orchestra.pitchCount)
-            var path = Path()
-            path.move(to: CGPoint(x: 0, y: y))
-            path.addLine(to: CGPoint(x: size.width, y: y))
-            context.stroke(path, with: .color(.white.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [2, 5]))
+    private func drawGuides(in context: inout GraphicsContext, size: CGSize) {
+        for fraction in [0.1, 0.5, 0.9] {
+            let y = size.height * fraction
+            var tick = Path(); tick.move(to: CGPoint(x:8,y:y)); tick.addLine(to: CGPoint(x:16,y:y))
+            context.stroke(tick, with: .color(Color(hex:0x536A90).opacity(0.14)), lineWidth:1)
         }
-        // 每 4 拍一条小节线；中间那条（第 1 和第 2 小节之间）更明显。
-        for step in stride(from: 4, to: Orchestra.steps, by: 4) {
-            let x = size.width * CGFloat(step) / CGFloat(Orchestra.steps)
-            var path = Path()
-            path.move(to: CGPoint(x: x, y: 0))
-            path.addLine(to: CGPoint(x: x, y: size.height))
-            context.stroke(path, with: .color(.white.opacity(step == 8 ? 0.95 : 0.5)), lineWidth: 1)
+        if let p = livePoints.last {
+            let y = (floor(p.y * 10)+0.5)*size.height/10
+            var guide=Path();guide.move(to:CGPoint(x:max(18,p.x*size.width-46),y:y));guide.addLine(to:CGPoint(x:min(size.width-18,p.x*size.width+46),y:y))
+            context.stroke(guide,with:.color(Color(hex:0x536A90).opacity(0.27)),style:StrokeStyle(lineWidth:1,dash:[2,5]))
         }
     }
 
-    private func drawStroke(_ stroke: Stroke, in context: inout GraphicsContext, size: CGSize) {
-        guard let object = orchestra.objects.first(where: { $0.id == stroke.objectID }) else { return }
-        let color = Palette.deep(object.colorIndex)
-        drawLine(stroke.points, color: color, in: &context, size: size)
-
-        // 线吸附到音符的位置显示小圆点；播放线经过时会发光。
-        for note in stroke.notes {
-            let rect = cellRect(step: note.step, pitchIndex: note.pitchIndex, size: size)
-            let center = CGPoint(x: rect.midX, y: rect.midY)
-            let isPlaying = note.step == clock.playhead
-            if isPlaying {
-                let glow = CGRect(x: center.x - 18, y: center.y - 18, width: 36, height: 36)
-                var glowContext = context
-                glowContext.addFilter(.blur(radius: 8))
-                glowContext.fill(Path(ellipseIn: glow), with: .color(color.opacity(0.85)))
-            }
-            let radius: CGFloat = isPlaying ? 7 : 3.5
-            let dot = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-            context.fill(dot, with: .color(.white))
-            context.stroke(dot, with: .color(color), lineWidth: 1.5)
-        }
-    }
-
-    private func drawLine(_ points: [NormalizedPoint], color: Color, in context: inout GraphicsContext, size: CGSize) {
-        guard !points.isEmpty else { return }
-        let mapped = points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }
+    private func drawLine(_ points: [NormalizedPoint], index: Int, in context: inout GraphicsContext, size: CGSize) {
+        guard let first = points.first else { return }
+        let mapped = points.map { CGPoint(x: $0.x*size.width,y:$0.y*size.height) }
         var path = Path()
         if points.count == 1 {
-            path.addEllipse(in: CGRect(x: mapped[0].x - 7, y: mapped[0].y - 7, width: 14, height: 14))
-            context.fill(path, with: .color(color.opacity(0.9)))
+            path.addEllipse(in: CGRect(x: first.x*size.width-2.75,y:first.y*size.height-2.75,width:5.5,height:5.5))
+            context.fill(path, with: .color(Palette.stroke(index).opacity(0.9)))
             return
         }
-        path.addLines(mapped)
-
-        // 柔和的白色光晕加实心线芯，看起来像在玻璃上喷枪画出的笔触。
-        var halo = context
-        halo.addFilter(.blur(radius: 5))
-        halo.stroke(path, with: .color(.white.opacity(0.6)),
-                    style: StrokeStyle(lineWidth: 16, lineCap: .round, lineJoin: .round))
-        context.stroke(path, with: .color(color),
-                       style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+        path.move(to: mapped[0])
+        for i in 1..<mapped.count-1 {
+            path.addQuadCurve(to: CGPoint(x:(mapped[i].x+mapped[i+1].x)/2,y:(mapped[i].y+mapped[i+1].y)/2),control:mapped[i])
+        }
+        path.addLine(to: mapped[mapped.count-1])
+        let style = StrokeStyle(lineWidth: 2.75,lineCap:.round,lineJoin:.round)
+        var glow = context
+        glow.addFilter(.blur(radius: 3))
+        glow.stroke(path, with: .color(Palette.stroke(index).opacity(0.35)), style: style)
+        context.opacity = 0.9
+        context.stroke(path, with: .linearGradient(Gradient(colors: Palette.strokeGradient(index)), startPoint: CGPoint(x:0,y:size.height*0.2),endPoint:CGPoint(x:size.width,y:size.height*0.8)),style:style)
+        context.opacity = 1
     }
 
     private func drawPlayhead(in context: inout GraphicsContext, size: CGSize) {
         guard clock.isPlaying, clock.playhead >= 0 else { return }
-        let stepWidth = size.width / CGFloat(Orchestra.steps)
-        let band = CGRect(x: CGFloat(clock.playhead) * stepWidth, y: 0, width: stepWidth, height: size.height)
-        context.fill(Path(roundedRect: band, cornerRadius: stepWidth / 2), with: .color(.white.opacity(0.55)))
+        let x = (CGFloat(clock.playhead)+0.5)*size.width/CGFloat(Orchestra.steps)
+        let sweep = CGRect(x: x - 16, y: 0, width: 32, height: size.height)
+        context.fill(Path(sweep), with: .linearGradient(Gradient(colors: [.clear, Color(hex: 0xF7F7F3).opacity(0.4), .clear]), startPoint: CGPoint(x: x - 16, y: 0), endPoint: CGPoint(x: x + 16, y: 0)))
+        var line = Path();line.move(to:CGPoint(x:x,y:0));line.addLine(to:CGPoint(x:x,y:size.height))
+        context.stroke(line,with:.color(Color(hex: 0x7387AA).opacity(0.27)),lineWidth:1)
     }
 
-    // MARK: 绘画输入
-
     private func draw(at location: CGPoint, size: CGSize) {
-        guard let brush = brush, size.width > 0, size.height > 0 else { return }
-        let point = NormalizedPoint(x: min(1, max(0, Double(location.x / size.width))),
-                                    y: min(1, max(0, Double(location.y / size.height))))
+        guard let brush, size.width > 0, size.height > 0 else { return }
+        let point = NormalizedPoint(x:min(0.999,max(0,location.x/size.width)),y:min(0.999,max(0,location.y/size.height)))
         livePoints.append(point)
-
-        // 手指进入新的格子就播放这个音，所以画的同时也在演奏。
-        let step = min(Orchestra.steps - 1, Int(point.x * Double(Orchestra.steps)))
-        let row = min(Orchestra.pitchCount - 1, Int(point.y * Double(Orchestra.pitchCount)))
-        let cell = Note(step: step, pitchIndex: Orchestra.pitchCount - 1 - row)
+        let cell = Note(step:Int(point.x*Double(Orchestra.steps)),pitchIndex:Orchestra.pitchCount-1-Int(point.y*Double(Orchestra.pitchCount)))
         if cell != lastLiveCell {
             lastLiveCell = cell
-            sound.play(url: library.soundURL(for: brush), semitones: Orchestra.pentatonic[cell.pitchIndex])
+            sound.play(url:library.soundURL(for:brush),fractionalSemitones: orchestra.pitchSnap ?? true ? Double(Orchestra.pentatonic[cell.pitchIndex]) : Orchestra.continuousPitch(at: point.y))
         }
     }
 
     private func finishStroke() {
-        defer {
-            livePoints = []
-            lastLiveCell = nil
-        }
-        guard let brush = brush, !livePoints.isEmpty else { return }
-        let stroke = Stroke(objectID: brush.id, points: livePoints, notes: Stroke.snap(livePoints))
-        library.addStroke(stroke, to: orchestra.id)
+        defer { livePoints=[];lastLiveCell=nil }
+        guard let brush, !livePoints.isEmpty else { return }
+        library.addStroke(Stroke(objectID:brush.id,points:livePoints,notes:Stroke.snap(livePoints, quantized: orchestra.pitchSnap ?? true)),to:orchestra.id)
     }
-
-    // MARK: 画笔
 
     private var brushPalette: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: "Draw with")
-            HStack(spacing: 10) {
-                ForEach(orchestra.objects) { object in
-                    brushTile(object)
-                }
+        HStack(spacing: 4) {
+            ForEach(orchestra.objects) { object in
+                let selected = object.id == brush?.id
+                Button { brushID = object.id; sound.play(url: library.soundURL(for: object)) } label: {
+                    VStack(spacing: 4) {
+                        ObjectArtwork(object: object, size: 55, height: 48)
+                        Text(object.name).font(.system(size: 12)).multilineTextAlignment(.center).lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 7).padding(.horizontal, 4)
+                    .frame(maxWidth: 92, minHeight: 90, maxHeight: 90)
+                    .background {
+                        if selected {
+                            Ellipse()
+                                .fill(RadialGradient(colors: [Color(hex: 0xD7B7C3).opacity(0.50), Color(hex: 0xD7B7C3).opacity(0)], center: .center, startRadius: 0, endRadius: 38))
+                                .padding(.top, 2).padding(.bottom, 16)
+                                .blur(radius: 8)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .background(selected ? Color(hex: 0xEEF0F1).opacity(0.37) : .clear, in: RoundedRectangle(cornerRadius: 24))
+                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(hex: 0xF7F6F0).opacity(selected ? 0.27 : 0), lineWidth: 1))
+                    .overlay(alignment: .bottom) {
+                        if selected { Circle().fill(Color(hex: 0x34415C)).frame(width: 4, height: 4).offset(y: 6) }
+                    }
+                    .offset(y: selected ? -5 : 0)
+                }.buttonStyle(.plain)
+                .accessibilityLabel("Draw with \(object.name)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }
-        // Pow：切换画笔时轻轻震动一下。
+        }.frame(maxWidth: .infinity)
         .changeEffect(.feedback(hapticImpact: .light), value: brushID)
-    }
-
-    private func brushTile(_ object: SoundObject) -> some View {
-        let isSelected = object.id == brush?.id
-        let tileShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return Button {
-            brushID = object.id
-            sound.play(url: library.soundURL(for: object))
-        } label: {
-            VStack(spacing: 6) {
-                ObjectArtwork(object: object, size: 44)
-                Text(object.name)
-                    .font(.system(.caption, design: .rounded, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(Color.ink)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, minHeight: 84)
-            .contentShape(tileShape)
-            .glassSurface(tileShape, tint: isSelected ? Palette.glass(object.colorIndex).opacity(0.5) : nil, interactive: true)
-            .overlay(tileShape.strokeBorder(Palette.deep(object.colorIndex), lineWidth: isSelected ? 1.5 : 0))
-            .scaleEffect(isSelected ? 1.04 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: isSelected)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Draw with \(object.name)")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Image(systemName: "scribble.variable")
-                .font(.system(size: 36, weight: .light))
-            Text("Add an object in Play first")
-                .font(.system(.title3, design: .rounded, weight: .light))
-            Text("Each object becomes a brush you can draw with.")
-                .font(.ooCaption)
-                .foregroundStyle(Color.softInk)
-            Spacer()
-        }
-        .foregroundStyle(Color.ink)
-        .multilineTextAlignment(.center)
     }
 }

@@ -2,14 +2,13 @@ import SwiftUI
 import Pow
 
 enum StudioMode: Hashable {
-    case play, draw
+    case play, draw, library
 }
 
 /// 主界面：像弹琴弦一样演奏物品（Play），或画出会循环的旋律（Draw）。
 /// 分层（设计规范）：内容放在磨砂卡片上，控件用 Liquid Glass。
 struct StudioView: View {
     let orchestraID: UUID
-    let openLibrary: () -> Void
 
     @Environment(OrchestraLibrary.self) private var library
     @Environment(SoundEngine.self) private var sound
@@ -25,6 +24,8 @@ struct StudioView: View {
     @State private var showRenameOrchestra = false
     @State private var objectToRename: SoundObject?
     @State private var renameText = ""
+    @State private var showOrchestras = false
+    @State private var showCanvasMenu = false
     @State private var objectToRemove: SoundObject?
 
     private var orchestra: Orchestra {
@@ -37,11 +38,11 @@ struct StudioView: View {
 
     var body: some View {
         ZStack {
-            DreamyBackground()
+            DreamyBackground(mood: mode == .play ? .play : mode == .draw ? .draw : .library, isPlaying: mode == .draw && clock.isPlaying)
 
-            VStack(spacing: 18) {
-                header
-                ModePicker(mode: $mode)
+            VStack(spacing: 0) {
+                if mode == .play { header.padding(.top, 16).padding(.bottom, 10) }
+                if mode == .draw { drawToolbar.padding(.top, 16).padding(.bottom, 14) }
 
                 Group {
                     switch mode {
@@ -57,30 +58,76 @@ struct StudioView: View {
                                      renameText = object.name
                                      objectToRename = object
                                  },
-                                 onRemove: { object in objectToRemove = object })
+                                 onRemove: { object in objectToRemove = object },
+                                 onEdit: { isEditing.toggle() })
                     case .draw:
                         DrawView(orchestra: orchestra, clock: clock)
+                    case .library:
+                        LibraryView(close: { mode = .play })
                     }
                 }
                 .frame(maxHeight: .infinity)
 
-                if mode == .play && !hasPlayedOnce {
-                    Text("Tap an object, or slide across its dots")
-                        .font(.ooCaption)
-                        .foregroundStyle(Color.softInk)
-                        .transition(.opacity)
-                }
+                if mode != .draw { transport }
 
-                bottomBar
+                navigation.padding(.top, 10)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
+            .padding(.horizontal, 20)
+            .padding(.top, -16)
+            .padding(.bottom, 0)
+        }
+        .overlay(alignment: .topTrailing) {
+            if showCanvasMenu {
+                ZStack(alignment: .topTrailing) {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { showCanvasMenu = false }
+                    canvasMenu.padding(.top, 54).padding(.trailing, 20)
+                }
+            }
         }
         .foregroundStyle(Color.ink)
-        .sheet(isPresented: $showCapture, onDismiss: sayHello) {
-            CaptureView(orchestraID: orchestraID, onAdded: { object in newObject = object })
+        .preferredColorScheme(.light)
+        .overlay {
+            GeometryReader { geometry in
+                if showCapture || showOrchestras {
+                    ZStack(alignment: .bottom) {
+                        Color(hex: 0x273952).opacity(0.19)
+                            .ignoresSafeArea()
+                            .onTapGesture { closePanel() }
+                        VStack(spacing: 0) {
+                            Capsule().fill(Color(hex: 0x45516A).opacity(0.25))
+                                .frame(width: 34, height: 4)
+                                .frame(maxWidth: .infinity).frame(height: 28)
+                                .contentShape(Rectangle())
+                                .gesture(DragGesture().onEnded { if $0.translation.height > 40 { closePanel() } })
+                                .accessibilityLabel("Dismiss panel")
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { closePanel() }
+                            if showCapture {
+                                CaptureView(orchestraID: orchestraID,
+                                            onAdded: { object in newObject = object },
+                                            onClose: { closePanel() })
+                            } else {
+                                orchestraPicker
+                            }
+                        }
+                        .padding(.bottom, max(geometry.safeAreaInsets.bottom, 16))
+                        .frame(width: geometry.size.width, height: geometry.size.height * 0.67)
+                        .background(SheetMist())
+                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30))
+                        .overlay(alignment: .top) {
+                            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30)
+                                .strokeBorder(Color.white.opacity(0.5), lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .accessibilityAddTraits(.isModal)
+                    }
+                }
+            }.ignoresSafeArea()
         }
+        .animation(.easeOut(duration: 0.28), value: showCapture)
+        .animation(.easeOut(duration: 0.28), value: showOrchestras)
+        .onChange(of: showCapture) { _, visible in if !visible { sayHello() } }
         .alert("Rename orchestra", isPresented: $showRenameOrchestra) {
             TextField("Name", text: $renameText)
             Button("Save") { library.rename(orchestraID, to: renameText) }
@@ -118,6 +165,24 @@ struct StudioView: View {
         .onAppear {
             sound.preload(orchestra.objects.compactMap { library.soundURL(for: $0) })
             loadLoop()
+            #if DEBUG
+            // Launch-only visual QA; never changes saved projects.
+            let arguments = ProcessInfo.processInfo.arguments
+            if arguments.contains("--verify-interactions") { OrchestraLibrary.verifyInteractionState() }
+            if let index = arguments.firstIndex(of: "--preview-page"), arguments.indices.contains(index + 1) {
+                switch arguments[index + 1] {
+                case "Draw": mode = .draw
+                case "Library": mode = .library
+                case "Capture": showCapture = true
+                case "Orchestras": showOrchestras = true
+                case "Settings":
+                    mode = .draw
+                    DispatchQueue.main.async { showCanvasMenu = true }
+                case "Playing": mode = .draw; clock.start()
+                default: break
+                }
+            }
+            #endif
             if library.shouldStartCapture {
                 library.shouldStartCapture = false
                 // 等正在关闭的弹窗（比如乐团列表）收起后，再打开添加物品页面。
@@ -127,125 +192,175 @@ struct StudioView: View {
         .onDisappear { clock.stop() }
         // 线条或物品一有变化就重建 MIDI 循环（播放不会中断）。
         .onChange(of: orchestra.strokes) { _, _ in loadLoop() }
+        .onChange(of: orchestra.tempo) { _, _ in loadLoop() }
         .onChange(of: orchestra.objects) { _, _ in loadLoop() }
-        .onChange(of: mode) { _, _ in isEditing = false }
+        .onChange(of: mode) { _, _ in isEditing = false; showCanvasMenu = false }
     }
 
     // MARK: 顶部标题栏
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 8) {
+            Button { showOrchestras = true } label: {
+                PrototypeIcon(name: "square.3.layers.3d").frame(width: 44, height: 44)
+            }.buttonStyle(.plain).accessibilityLabel("Switch orchestra")
+            TextField("Orchestra name", text: Binding(get: { orchestra.name }, set: { library.rename(orchestraID, to: $0) }))
+                .font(.system(size: 17, weight: .medium)).tracking(-0.3)
+                .frame(height: 44)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.ink.opacity(0.14)).frame(height: 1) }
+            Button { saveAlbum() } label: {
+                Text(orchestra.isDemo || orchestra.savedToLibrary == false || orchestra.hasUnsavedChanges == true ? "Save" : "Saved").frame(width: 56)
+            }
+                .buttonStyle(PrototypeButtonStyle(horizontalPadding: 0)).frame(width: 56).disabled(!orchestra.isDemo && orchestra.savedToLibrary != false && orchestra.hasUnsavedChanges != true)
+        }
+    }
+
+    private var drawToolbar: some View {
+        HStack(spacing: 4) {
+            Button { showOrchestras = true } label: {
+                HStack(spacing: 5) {
+                    Text(orchestra.name).font(.system(size: 17, weight: .medium)).tracking(-0.3).lineLimit(1)
+                    PrototypeIcon(name: "chevron.down")
+                }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            }.buttonStyle(.plain)
+            Button(action: toggleLoop) {
+                PrototypeIcon(name: clock.isPlaying ? "stop" : "play").frame(width: 48, height: 44)
+                    .foregroundStyle(.white).background(Color(hex: 0x2F3C5B), in: Capsule())
+            }.buttonStyle(.plain).accessibilityLabel(clock.isPlaying ? "Stop loop" : "Play loop")
+            Button { library.undoStroke(in: orchestraID) } label: {
+                PrototypeIcon(name: "arrow.uturn.backward").frame(width: 44, height: 44)
+            }.buttonStyle(.plain).disabled(orchestra.strokes.isEmpty).accessibilityLabel("Undo last line")
+            Button { showCanvasMenu.toggle() } label: {
+                PrototypeIcon(name: "ellipsis", size: 19).frame(width: 44, height: 44)
+                    .background(Color(hex: 0xEEF0F2).opacity(0.41), in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel("Canvas settings")
+
+        }.frame(height: 48)
+    }
+
+    private var canvasMenu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { library.setPitchSnap(!(orchestra.pitchSnap ?? true), in: orchestraID) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: orchestra.pitchSnap ?? true ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 16))
+                    Text("Pitch snap")
+                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.accessibilityValue(orchestra.pitchSnap ?? true ? "On" : "Off")
+            Text("10 pitches · 32 steps").font(.system(size: 11)).tracking(0.3)
+                .foregroundStyle(Color(hex: 0x54617A)).padding(.top, 8)
+            Button("Save orchestra") { saveAlbum(); showCanvasMenu = false }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            Button("Rename orchestra") { showCanvasMenu = false; renameText = orchestra.name; showRenameOrchestra = true }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            Button {
+                clock.stop(); library.clearStrokes(in: orchestraID); showCanvasMenu = false
+            } label: {
+                HStack(spacing: 9) { PrototypeIcon(name: "trash", size: 16); Text("Clear") }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.foregroundStyle(Color(hex: 0x84535F)).disabled(orchestra.strokes.isEmpty).padding(.top, 10)
+        }.font(.system(size: 13)).buttonStyle(.plain)
+            .padding(.vertical, 13).padding(.horizontal, 15).frame(width: 230)
+            .background(Color(hex: 0xE6EAF0).opacity(0.95), in: RoundedRectangle(cornerRadius: 21))
+            .shadow(color: Color(hex: 0x35445C).opacity(0.15), radius: 17, y: 12)
+    }
+
+    private var transport: some View {
+        HStack(spacing: 15) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(mode == .play ? "LOOP" : "CURRENT ORCHESTRA").font(.system(size: 11)).tracking(1.3)
+                Text(mode == .play ? "\(orchestra.strokes.count) lines · 2 bars" : orchestra.name)
+                    .font(.system(size: 14, weight: .medium)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(Int(orchestra.beatsPerMinute))").font(.system(size: 17))
+                Text("BPM").font(.system(size: 11))
+            }
+            Button(action: toggleLoop) {
+                PrototypeIcon(name: clock.isPlaying ? "stop" : "play")
+                    .frame(width: 46,height: 46).foregroundStyle(.white)
+                    .background(Color(hex: 0x2F3C5B),in:Circle())
+            }.buttonStyle(.plain).accessibilityLabel(clock.isPlaying ? "Stop loop" : "Play loop")
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .top) { Rectangle().fill(Color.ink.opacity(0.14)).frame(height: 1) }
+    }
+
+    private var navigation: some View {
+        HStack(spacing: 0) {
+            tab(.play, title: "Play", symbol: "waveform")
+            tab(.draw, title: "Draw", symbol: "pencil.line")
+            tab(.library, title: "Library", symbol: "books.vertical")
+        }.padding(5).frame(height: 61)
+        .background(Color(hex: 0xF1F1F0).opacity(0.50), in: Capsule())
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.33), lineWidth: 0.5))
+        .shadow(color: Color(hex: 0x354666).opacity(0.047), radius: 9, y: 5)
+    }
+
+    private func tab(_ value: StudioMode, title: String, symbol: String) -> some View {
+        Button { mode = value } label: {
+            HStack(spacing: 6) {
+                PrototypeIcon(name: symbol)
+                Text(title).font(.system(size: 12))
+            }.frame(maxWidth: .infinity, minHeight: 51)
+            .background(mode == value ? Color(hex: 0xE9EDF2).opacity(0.72) : .clear, in: Capsule())
+        }.buttonStyle(.plain).accessibilityAddTraits(mode == value ? .isSelected : [])
+    }
+
+    private func saveAlbum() {
+        if orchestra.isDemo { clock.stop(); library.saveDemoAsAlbum() }
+        else { library.markSaved(orchestra.id) }
+    }
+
+    private func toggleLoop() {
+        if orchestra.strokes.isEmpty { mode = .draw }
+        else if clock.isPlaying { clock.stop() }
+        else { clock.start() }
+    }
+
+    private func closePanel() {
+        showCapture = false
+        showOrchestras = false
+    }
+
+    private var orchestraPicker: some View {
+        VStack(spacing: 12) {
             HStack {
-                Eyebrow(text: orchestra.isDemo ? "Demo orchestra" : "Your orchestra")
+                Text("Your orchestras").font(.system(size: 20))
                 Spacer()
-                if !orchestra.isDemo && mode == .play && !orchestra.objects.isEmpty {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { isEditing.toggle() }
-                    } label: {
-                        Image(systemName: isEditing ? "checkmark" : "slider.horizontal.3")
+                Button("Done") { showOrchestras = false }.font(.system(size: 13)).frame(minWidth: 44, minHeight: 44)
+            }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 12) {
+                    ForEach(library.orchestras + [library.demo]) { item in
+                        Button {
+                            clock.stop(); showOrchestras = false; library.open(item.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                AlbumCover(id: item.id).frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 8))
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(item.name).font(.system(size: 16, weight: .medium)).lineLimit(1)
+                                    Text("\(item.objects.count) objects · \(Int(item.beatsPerMinute)) BPM").font(.system(size: 12)).foregroundStyle(Color.softInk)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: item.id == orchestraID ? "checkmark.circle.fill" : "chevron.right")
+                                    .font(.system(size: item.id == orchestraID ? 20 : 13))
+                            }.padding(12).frame(maxWidth: .infinity)
+                                .background(Color.white.opacity(item.id == orchestraID ? 0.38 : 0.16), in: RoundedRectangle(cornerRadius: 22))
+                                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.4), lineWidth: 1))
+                        }.buttonStyle(.plain)
                     }
-                    .buttonStyle(GlassIconButtonStyle())
-                    .accessibilityLabel(isEditing ? "Done editing" : "Edit objects")
-                }
-                Button(action: openLibrary) {
-                    Image(systemName: "square.stack")
-                }
-                .buttonStyle(GlassIconButtonStyle())
-                .accessibilityLabel("Your orchestras")
-            }
-
-            HStack(alignment: .lastTextBaseline) {
-                Button {
-                    guard !orchestra.isDemo else { return }
-                    renameText = orchestra.name
-                    showRenameOrchestra = true
-                } label: {
-                    Text(orchestra.name)
-                        .font(.ooLargeTitle)
-                        .tracking(-0.8)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(Int(Orchestra.bpm))")
-                        .font(.system(.title3, design: .monospaced, weight: .light))
-                    Eyebrow(text: "BPM")
+                    Button {
+                        clock.stop(); showOrchestras = false; library.startNewOrchestra()
+                    } label: {
+                        Label("New orchestra", systemImage: "plus").font(.system(size: 15))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(.white).background(Color(hex: 0x34425D), in: Capsule())
+                    }.buttonStyle(.plain).padding(.top, 4)
                 }
             }
-        }
-    }
+        }.padding(.horizontal, 22).padding(.top, 4).foregroundStyle(Color.ink)
 
-    // MARK: 底部按钮栏（控件层：Liquid Glass）
-
-    private var bottomBar: some View {
-        HStack(spacing: 10) {
-            if mode == .draw {
-                Button {
-                    library.undoStroke(in: orchestraID)
-                } label: {
-                    Label("Undo", systemImage: "arrow.uturn.backward")
-                        .font(.ooControl)
-                        .frame(minHeight: 30)
-                }
-                .glassButton()
-                .accessibilityLabel("Undo last line")
-                .disabled(orchestra.strokes.isEmpty)
-            }
-
-            loopButton
-
-            if mode == .draw {
-                Button {
-                    clock.stop()
-                    library.clearStrokes(in: orchestraID)
-                } label: {
-                    Label("Clear", systemImage: "trash")
-                        .font(.ooControl)
-                        .frame(minHeight: 30)
-                }
-                .glassButton()
-                .accessibilityLabel("Clear canvas")
-                .disabled(orchestra.strokes.isEmpty)
-            } else if orchestra.isDemo {
-                Button {
-                    clock.stop()
-                    library.startNewOrchestra()
-                } label: {
-                    Label("Make your own", systemImage: "sparkles")
-                        .font(.ooControl)
-                        .frame(minHeight: 30)
-                }
-                .glassButton()
-            }
-        }
-    }
-
-    /// 播放 / 停止画好的循环。如果还什么都没画，就跳到 Draw 页面。
-    private var loopButton: some View {
-        Button {
-            if orchestra.strokes.isEmpty {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { mode = .draw }
-            } else if clock.isPlaying {
-                clock.stop()
-            } else {
-                clock.start()
-            }
-        } label: {
-            ShimmerLabel(isShimmering: clock.isPlaying) {
-                Label(loopTitle, systemImage: clock.isPlaying ? "stop.fill" : (orchestra.strokes.isEmpty ? "scribble.variable" : "play.fill"))
-                    .font(.ooControl)
-            }
-            .frame(maxWidth: .infinity, minHeight: 30)
-        }
-        .glassButton(prominent: true)
-        .changeEffect(.feedback(hapticImpact: .medium), value: clock.isPlaying)
-    }
-
-    private var loopTitle: String {
-        if orchestra.strokes.isEmpty { return "Draw a loop" }
-        return clock.isPlaying ? "Stop loop" : "Play loop"
     }
 
     // MARK: 循环
@@ -265,123 +380,5 @@ struct StudioView: View {
         mode = .play
         sound.preload([library.soundURL(for: object)].compactMap { $0 })
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { helloObjectID = object.id }
-    }
-}
-
-// MARK: - 模式切换
-
-/// Play / Draw 切换开关。在 iOS 26 上，选中的胶囊是一整块 Liquid Glass，
-/// 会从一边流到另一边；更早的系统用会滑动的磨砂胶囊。
-struct ModePicker: View {
-    @Binding var mode: StudioMode
-    @Namespace private var namespace
-
-    var body: some View {
-        Group {
-            if #available(iOS 26.0, *) {
-                GlassEffectContainer(spacing: 8) {
-                    segments(glass: true)
-                }
-            } else {
-                segments(glass: false)
-                    .padding(4)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.6), lineWidth: 0.8))
-            }
-        }
-        .changeEffect(.feedback(hapticImpact: .light), value: mode)
-    }
-
-    @ViewBuilder
-    private func segments(glass: Bool) -> some View {
-        HStack(spacing: 4) {
-            segment(.play, title: "Play", icon: "hand.tap", glass: glass)
-            segment(.draw, title: "Draw", icon: "scribble.variable", glass: glass)
-        }
-    }
-
-    private func segment(_ value: StudioMode, title: String, icon: String, glass: Bool) -> some View {
-        let isSelected = mode == value
-        return Button {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { mode = value }
-        } label: {
-            Label(title, systemImage: icon)
-                .font(.ooControl)
-                .foregroundStyle(Color.ink)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .contentShape(Capsule())
-                .modifier(SegmentBackground(isSelected: isSelected, glass: glass, namespace: namespace))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-private struct SegmentBackground: ViewModifier {
-    let isSelected: Bool
-    let glass: Bool
-    let namespace: Namespace.ID
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            if glass && isSelected {
-                content
-                    .glassEffect(.regular.interactive(), in: Capsule())
-                    .glassEffectID("selected-mode", in: namespace)
-            } else if glass {
-                content
-            } else {
-                fallback(content)
-            }
-        } else {
-            fallback(content)
-        }
-    }
-
-    private func fallback(_ content: Content) -> some View {
-        content.background {
-            if isSelected {
-                Capsule()
-                    .fill(Color.white.opacity(0.75))
-                    .shadow(color: Color.ink.opacity(0.14), radius: 6, y: 3)
-                    .matchedGeometryEffect(id: "selected-mode", in: namespace)
-            }
-        }
-    }
-}
-
-// MARK: - Inferno 流光
-
-/// 循环播放时，一道光带扫过按钮文字
-/// （Inferno 的 `shimmer` Metal 着色器，Shaders/Shimmer.metal）。
-struct ShimmerLabel<Content: View>: View {
-    let isShimmering: Bool
-    @ViewBuilder let content: Content
-    @State private var start = Date.now
-
-    var body: some View {
-        if isShimmering {
-            let loopLength = Orchestra.stepDuration * Double(Orchestra.steps / 2)
-            TimelineView(.animation) { timeline in
-                let elapsed = start.distance(to: timeline.date)
-                content
-                    // 稍微偏灰的白色，这样流光扫过时才有空间把它提亮到纯白。
-                    .foregroundStyle(Color(hex: 0xD3DAF5))
-                    .visualEffect { view, proxy in
-                        view.colorEffect(
-                            ShaderLibrary.shimmer(
-                                .float2(proxy.size),
-                                .float(elapsed),
-                                .float(loopLength),
-                                .float(0.35),
-                                .float(0.9)
-                            )
-                        )
-                    }
-            }
-        } else {
-            content
-        }
     }
 }

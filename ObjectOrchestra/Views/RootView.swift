@@ -6,14 +6,11 @@ import SwiftUI
 struct RootView: View {
     @Environment(OrchestraLibrary.self) private var library
     @AppStorage("lastOpenedOrchestraID") private var lastOpenedID = ""
-    @State private var showLibrary = false
 
     var body: some View {
-        StudioView(orchestraID: library.currentID, openLibrary: { showLibrary = true })
+        StudioView(orchestraID: library.currentID)
             .id(library.currentID)
-            .sheet(isPresented: $showLibrary) {
-                LibraryView(close: { showLibrary = false })
-            }
+
             .tint(.ink)
             .onAppear {
                 if let id = UUID(uuidString: lastOpenedID) { library.restore(id) }

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA1200000000000000000001 /* OrchestraTextures.metal in Sources */ = {isa = PBXBuildFile; fileRef = AA1200000000000000000002; };
 		04CEB202D15DC7201A61DCF8 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4E1CFE9CBBB5AC6D878ABF3 /* RootView.swift */; };
 		077200C3F30A81FB837C4140 /* demo_keys.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8333241E661B516F100CC0BB /* demo_keys.wav */; };
 		0AF32A2DCCC2390D9795874C /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C57B0AB17CCB412653648D6 /* SoundEngine.swift */; };
@@ -22,6 +23,7 @@
 		5A1E0D3C000000000000000A /* Pow in Frameworks */ = {isa = PBXBuildFile; productRef = 5A1E0D3C0000000000000009 /* Pow */; };
 		5AC9C03AACEDA20A9CB2D1A4 /* StudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E1FAE0293E85F12896636F /* StudioView.swift */; };
 		8E40F2B57D9009103857A58F /* demo_book.wav in Resources */ = {isa = PBXBuildFile; fileRef = 0E92CCAB44CDD5118493C3F9 /* demo_book.wav */; };
+		A71100000000000000000001 /* demo_paper.wav in Resources */ = {isa = PBXBuildFile; fileRef = A71100000000000000000002 /* demo_paper.wav */; };
 		9160C78D4AD02457FE9489AD /* Orchestra.swift in Sources */ = {isa = PBXBuildFile; fileRef = D307A4DB1952ABA2DF033EF3 /* Orchestra.swift */; };
 		9F481D4A4504923EB2A4F2ED /* PlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9267089BB82D349D865ED16 /* PlayView.swift */; };
 		C02EDA68C452C4493DECCE3F /* demo_spoon.wav in Resources */ = {isa = PBXBuildFile; fileRef = D3ADFDF244911147EA2781EE /* demo_spoon.wav */; };
@@ -34,7 +36,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AA1200000000000000000002 /* OrchestraTextures.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = OrchestraTextures.metal; sourceTree = "<group>"; };
 		0E92CCAB44CDD5118493C3F9 /* demo_book.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = demo_book.wav; sourceTree = "<group>"; };
+		A71100000000000000000002 /* demo_paper.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = demo_paper.wav; sourceTree = "<group>"; };
 		4B05C13F4EE07B67A5AA72D0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4C57B0AB17CCB412653648D6 /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
 		57E1FAE0293E85F12896636F /* StudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioView.swift; sourceTree = "<group>"; };
@@ -78,6 +82,7 @@
 				D2734962144D97A9259C6866 /* demo_cup.wav */,
 				8333241E661B516F100CC0BB /* demo_keys.wav */,
 				0E92CCAB44CDD5118493C3F9 /* demo_book.wav */,
+				A71100000000000000000002 /* demo_paper.wav */,
 				D3ADFDF244911147EA2781EE /* demo_spoon.wav */,
 			);
 			path = Resources;
@@ -95,6 +100,7 @@
 			isa = PBXGroup;
 			children = (
 				5A1E0D3C0000000000000002 /* WhiteNoise.metal */,
+				AA1200000000000000000002 /* OrchestraTextures.metal */,
 				5A1E0D3C0000000000000004 /* Shimmer.metal */,
 				5A1E0D3C0000000000000006 /* CircleWaveTransformation.metal */,
 			);
@@ -225,6 +231,7 @@
 				30E28D89440D0B4132EDC627 /* demo_cup.wav in Resources */,
 				077200C3F30A81FB837C4140 /* demo_keys.wav in Resources */,
 				8E40F2B57D9009103857A58F /* demo_book.wav in Resources */,
+				A71100000000000000000001 /* demo_paper.wav in Resources */,
 				C02EDA68C452C4493DECCE3F /* demo_spoon.wav in Resources */,
 				5831BCE9253FCEB314B164FC /* Assets.xcassets in Resources */,
 			);
@@ -241,6 +248,7 @@
 				6B2F1E4D0000000000000004 /* LoopClock.swift in Sources */,
 				6B2F1E4D0000000000000009 /* SubjectLifter.swift in Sources */,
 				5A1E0D3C0000000000000003 /* WhiteNoise.metal in Sources */,
+				AA1200000000000000000001 /* OrchestraTextures.metal in Sources */,
 				5A1E0D3C0000000000000005 /* Shimmer.metal in Sources */,
 				5A1E0D3C0000000000000007 /* CircleWaveTransformation.metal in Sources */,
 				494F3F46F687F8EE33D6B37C /* ObjectOrchestraApp.swift in Sources */,
@@ -315,10 +323,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Object Orchestra";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Object Orchestra uses the camera to photograph the objects you turn into instruments.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Knickknack";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Knickknack uses the camera to photograph the objects you turn into instruments.";
 				INFOPLIST_FILE = ObjectOrchestra/Info.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Object Orchestra uses the microphone to record sounds made by everyday objects.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Knickknack uses the microphone to record sounds made by everyday objects.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -383,6 +391,7 @@
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -396,10 +405,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Object Orchestra";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Object Orchestra uses the camera to photograph the objects you turn into instruments.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Knickknack";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Knickknack uses the camera to photograph the objects you turn into instruments.";
 				INFOPLIST_FILE = ObjectOrchestra/Info.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Object Orchestra uses the microphone to record sounds made by everyday objects.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Knickknack uses the microphone to record sounds made by everyday objects.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

@@ -119,6 +119,10 @@ final class SoundEngine {
 
     /// 播放一个声音。`semitones` 表示升高几个半音（0 = 原声）。
     func play(url: URL?, semitones: Int = 0) {
+        play(url: url, fractionalSemitones: Double(semitones))
+    }
+
+    func play(url: URL?, fractionalSemitones: Double) {
         guard let url = url else { return }
         guard let pool = pool(for: url) else {
             print("No sound loaded for \(url.lastPathComponent)")
@@ -129,7 +133,7 @@ final class SoundEngine {
             print("Audio engine is not running; can't play \(url.lastPathComponent)")
             return
         }
-        pool.play(semitones: semitones)
+        pool.play(semitones: fractionalSemitones)
     }
 
     /// 提前载入声音，这样第一次点击也没有延迟。
@@ -350,6 +354,18 @@ final class SoundEngine {
         startEngineIfNeeded()
     }
 
+    /// Import a short sound into the same preview lifecycle as a recording.
+    func importPreview(from source: URL) throws {
+        let file = try AVAudioFile(forReading: source)
+        let duration = Double(file.length) / file.processingFormat.sampleRate
+        guard duration > 0, duration <= Self.maxRecordingSeconds else { throw AudioError.invalidDuration }
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(source.pathExtension)
+        try FileManager.default.copyItem(at: source, to: destination)
+        discardPreview()
+        previewURL = destination
+        secondsRecorded = duration
+    }
+
     /// 删除临时录音（保存之后，或用户取消时）。
     func discardPreview() {
         stopRecording()
@@ -362,7 +378,7 @@ final class SoundEngine {
         secondsRecorded = 0
     }
 
-    enum AudioError: Error { case couldNotStart }
+    enum AudioError: Error { case couldNotStart, invalidDuration }
 }
 
 /// 一个播放器加它的变调器。
@@ -382,7 +398,7 @@ private final class VoicePool {
         self.buffer = buffer
     }
 
-    func play(semitones: Int) {
+    func play(semitones: Double) {
         let voice = voices[next]
         next = (next + 1) % voices.count
         voice.pitch.pitch = Float(semitones * 100)    // 单位：音分

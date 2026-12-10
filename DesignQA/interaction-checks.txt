@@ -1,0 +1,1 @@
+PASS: isolated save/edit, tempo bounds, pitch snap, undo/clear, create/open/delete and restore state

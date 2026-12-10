@@ -29,8 +29,25 @@ final class OrchestraLibrary {
     }
     private var mediaFolder: URL { documents.appendingPathComponent("Media", isDirectory: true) }
 
-    init() {
+    @ObservationIgnored private let inMemory: Bool
+
+    init(inMemory: Bool = false) {
+        self.inMemory = inMemory
+        if inMemory {
+            orchestras = [.reference]
+            currentID = Orchestra.referenceID
+            return
+        }
         load()
+        if orchestras.contains(where: { $0.id == Orchestra.referenceID }) { currentID = Orchestra.referenceID }
+        if !UserDefaults.standard.bool(forKey: "installedApprovedReferenceV1") {
+            if !orchestras.contains(where: { $0.id == Orchestra.referenceID }) {
+                orchestras.insert(.reference, at: 0)
+                save()
+            }
+            currentID = Orchestra.referenceID
+            UserDefaults.standard.set(true, forKey: "installedApprovedReferenceV1")
+        }
     }
 
     // MARK: 查找
@@ -53,17 +70,52 @@ final class OrchestraLibrary {
 
     /// 重新打开上次记住的乐团（如果它还在的话）。
     func restore(_ id: UUID) {
-        guard orchestras.contains(where: { $0.id == id }) else { return }
+        guard id == Orchestra.demoID || orchestras.contains(where: { $0.id == id }) else { return }
         currentID = id
     }
 
     /// 新建一个空乐团并打开，同时让 Studio 开始添加第一个物品。
     func startNewOrchestra() {
-        let orchestra = Orchestra(name: "Orchestra \(orchestras.count + 1)")
+        let orchestra = Orchestra(name: "Orchestra \(orchestras.count + 1)", savedToLibrary: false)
         orchestras.insert(orchestra, at: 0)
         save()
         open(orchestra.id)
         shouldStartCapture = true
+    }
+
+    /// Save edited demo music as an independent album; bundled sounds remain bundled.
+    func saveDemoAsAlbum() {
+        var album = demo
+        album.id = UUID()
+        album.name = "Kitchen Beats Copy"
+        album.isDemo = false
+        album.savedToLibrary = true
+        album.hasUnsavedChanges = false
+        album.createdAt = Date()
+        album.updatedAt = Date()
+        orchestras.insert(album, at: 0)
+        save()
+        open(album.id)
+    }
+
+    func markSaved(_ id: UUID) {
+        guard let index = orchestras.firstIndex(where: { $0.id == id }) else { return }
+        orchestras[index].savedToLibrary = true
+        orchestras[index].hasUnsavedChanges = false
+        save()
+    }
+
+    func setPitchSnap(_ enabled: Bool, in id: UUID) {
+        update(id) { orchestra in
+            orchestra.pitchSnap = enabled
+            for i in orchestra.strokes.indices {
+                orchestra.strokes[i].notes = Stroke.snap(orchestra.strokes[i].points, quantized: enabled)
+            }
+        }
+    }
+
+    func setTempo(_ value: Double, in id: UUID) {
+        update(id) { $0.tempo = min(200, max(40, value)) }
     }
 
     func rename(_ id: UUID, to name: String) {
@@ -89,6 +141,7 @@ final class OrchestraLibrary {
         guard let index = orchestras.firstIndex(where: { $0.id == id }) else { return }
         change(&orchestras[index])
         orchestras[index].updatedAt = Date()
+        orchestras[index].hasUnsavedChanges = true
         save()
     }
 
@@ -111,7 +164,7 @@ final class OrchestraLibrary {
             throw LibraryError.invalidPhoto
         }
         let photoName = UUID().uuidString + (isCutout ? ".png" : ".jpg")
-        let audioName = UUID().uuidString + ".m4a"
+        let audioName = UUID().uuidString + "." + (recordingURL.pathExtension.isEmpty ? "m4a" : recordingURL.pathExtension)
         let imageURL = mediaFolder.appendingPathComponent(photoName)
         let audioURL = mediaFolder.appendingPathComponent(audioName)
 
@@ -176,7 +229,10 @@ final class OrchestraLibrary {
 
     func soundURL(for object: SoundObject) -> URL? {
         if object.isBundled {
-            let name = (object.soundFile as NSString).deletingPathExtension
+            // Older starter projects shared the book filename for folded paper.
+            let file = object.photoFile == "reference_paper" && object.soundFile == "demo_book.wav"
+                ? "demo_paper.wav" : object.soundFile
+            let name = (file as NSString).deletingPathExtension
             let ext = (object.soundFile as NSString).pathExtension
             return Bundle.main.url(forResource: name, withExtension: ext)
         }
@@ -241,6 +297,7 @@ final class OrchestraLibrary {
     }
 
     private func save() {
+        guard !inMemory else { return }
         do {
             try saveJSON(fileName: indexFileName, val: orchestras)
         } catch {
@@ -251,6 +308,13 @@ final class OrchestraLibrary {
     private func load() {
         // 第一次启动时还没有文件：loadJSON 会抛出 FileError.missing，我们就从空列表开始。
         orchestras = (try? loadJSON([Orchestra].self, fileName: indexFileName)) ?? []
+        // Preserve the musical pitch and timing of existing 16-step / one-octave loops.
+        var migrated = false
+        for i in orchestras.indices where orchestras[i].gridVersion == nil {
+            orchestras[i].migrateLegacyGrid()
+            migrated = true
+        }
+        if migrated { save() }
     }
 
     enum LibraryError: LocalizedError {
@@ -264,3 +328,40 @@ final class OrchestraLibrary {
         }
     }
 }
+
+#if DEBUG
+extension OrchestraLibrary {
+    static func verifyInteractionState() {
+        let test = OrchestraLibrary(inMemory: true)
+        let id = Orchestra.referenceID
+        test.markSaved(id)
+        precondition(test.current.savedToLibrary == true && test.current.hasUnsavedChanges == false)
+        test.rename(id, to: "Renamed")
+        precondition(test.current.name == "Renamed" && test.current.hasUnsavedChanges == true)
+        test.setTempo(500, in: id)
+        precondition(test.current.beatsPerMinute == 200)
+        test.setTempo(1, in: id)
+        precondition(test.current.beatsPerMinute == 40)
+        test.setPitchSnap(false, in: id)
+        precondition(test.current.strokes.flatMap(\.notes).allSatisfy { $0.continuousSemitones != nil })
+        test.setPitchSnap(true, in: id)
+        precondition(test.current.strokes.flatMap(\.notes).allSatisfy { $0.continuousSemitones == nil })
+        test.undoStroke(in: id)
+        precondition(test.current.strokes.count == 2)
+        test.clearStrokes(in: id)
+        precondition(test.current.strokes.isEmpty)
+        test.startNewOrchestra()
+        let newID = test.currentID
+        precondition(test.shouldStartCapture && test.current.objects.isEmpty)
+        test.open(id)
+        precondition(test.currentID == id)
+        test.delete(newID)
+        precondition(test.orchestra(for: newID) == nil)
+        test.restore(Orchestra.demoID)
+        precondition(test.currentID == Orchestra.demoID)
+        let result = "PASS: isolated save/edit, tempo bounds, pitch snap, undo/clear, create/open/delete and restore state"
+        print(result)
+        try? result.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("ui-audit.txt"), atomically: true, encoding: .utf8)
+    }
+}
+#endif

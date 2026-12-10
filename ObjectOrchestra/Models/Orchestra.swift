@@ -27,6 +27,8 @@ struct NormalizedPoint: Codable, Hashable {
 struct Note: Codable, Hashable {
     var step: Int
     var pitchIndex: Int
+    var continuousSemitones: Double? = nil
+    var semitones: Double { continuousSemitones ?? Double(Orchestra.pentatonic[pitchIndex]) }
 }
 
 /// 用某个物品当画笔画出的一条线。
@@ -38,7 +40,7 @@ struct Stroke: Identifiable, Codable, Hashable {
 
     /// 把手画的线变成音符：线经过的每一列（节拍）对应一个音，
     /// 音高取这一列里最接近线平均高度的那一行。
-    static func snap(_ points: [NormalizedPoint]) -> [Note] {
+    static func snap(_ points: [NormalizedPoint], quantized: Bool = true) -> [Note] {
         let dense = densify(points)
         var heightsByStep: [Int: [Double]] = [:]
         for point in dense {
@@ -49,7 +51,7 @@ struct Stroke: Identifiable, Codable, Hashable {
             let heights = heightsByStep[step] ?? [0.5]
             let average = heights.reduce(0, +) / Double(heights.count)
             let row = min(Orchestra.pitchCount - 1, max(0, Int(average * Double(Orchestra.pitchCount))))
-            return Note(step: step, pitchIndex: Orchestra.pitchCount - 1 - row)
+            return Note(step: step, pitchIndex: Orchestra.pitchCount - 1 - row, continuousSemitones: quantized ? nil : Orchestra.continuousPitch(at: average))
         }
     }
 
@@ -99,20 +101,60 @@ struct Orchestra: Identifiable, Codable {
     var objects: [SoundObject] = []
     var strokes: [Stroke] = []
     var isDemo: Bool = false
+    /// Missing in older saves; migrated before playback.
+    var gridVersion: Int? = 2
+    var pitchSnap: Bool? = true
+    var hasUnsavedChanges: Bool? = false
+    var savedToLibrary: Bool?
+    var tempo: Double? = 90
+    var beatsPerMinute: Double { tempo ?? 90 }
+
+    /// One-time upgrade: keep old notes at the same pitch and musical beat.
+    mutating func migrateLegacyGrid() {
+        guard gridVersion == nil else { return }
+        for i in strokes.indices {
+            strokes[i].points = strokes[i].points.map { NormalizedPoint(x: $0.x, y: 0.5 + $0.y * 0.5) }
+            strokes[i].notes = strokes[i].notes.map { Note(step: $0.step * 2, pitchIndex: $0.pitchIndex) }
+        }
+        gridVersion = 2
+    }
 
     // MARK: 音乐规则
 
     static let maxObjects = 4
-    /// 一个循环 = 16 个八分音符节拍（2 小节）。
-    static let steps = 16
+    /// 一个循环 = 32 个十六分音符节拍（2 小节）。
+    static let steps = 32
     /// 大调五声音阶，数值是比原始录音高几个半音。
-    static let pentatonic = [0, 2, 4, 7, 9]
+    static let pentatonic = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
     static var pitchCount: Int { pentatonic.count }
+    static func continuousPitch(at y: Double) -> Double {
+        let pitch = min(9, max(0, 9.5 - y * 10))
+        let lower = Int(pitch), upper = min(9, lower + 1)
+        return Double(pentatonic[lower]) + Double(pentatonic[upper] - pentatonic[lower]) * (pitch - Double(lower))
+    }
     static let bpm = 90.0
-    /// 一个八分音符节拍的时长（秒）。
-    static var stepDuration: Double { 60.0 / bpm / 2.0 }
+    /// 一个十六分音符节拍的时长（秒）。
+    static var stepDuration: Double { 60.0 / bpm / 4.0 }
 
     // MARK: Demo
+
+    static let referenceID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+
+    /// Editable starter from the approved prototype; independent of existing user projects.
+    static var reference: Orchestra {
+        let cup = SoundObject(name: "Ceramic cup", colorIndex: 0, photoFile: "reference_cup", soundFile: "demo_cup.wav", isBundled: true)
+        let paper = SoundObject(name: "Folded paper", colorIndex: 1, photoFile: "reference_paper", soundFile: "demo_book.wav", isBundled: true)
+        func curve(_ object: SoundObject, _ y: Double, _ amplitude: Double) -> Stroke {
+            let points = (0..<90).map { i in
+                let x = Double(i) / 89
+                return NormalizedPoint(x: 0.1 + x * 0.8, y: y + sin(x * .pi * 2) * amplitude)
+            }
+            return Stroke(objectID: object.id, points: points, notes: Stroke.snap(points))
+        }
+        let dot = [NormalizedPoint(x: 0.70, y: 0.55)]
+        return Orchestra(id: referenceID, name: "Morning table", objects: [cup, paper],
+                         strokes: [curve(cup, 0.28, 0.11), curve(paper, 0.47, 0.08), Stroke(objectID: cup.id, points: dot, notes: Stroke.snap(dot))], savedToLibrary: false)
+    }
 
     static let demoID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     private static let cupID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!
@@ -120,8 +162,7 @@ struct Orchestra: Identifiable, Codable {
     private static let bookID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A3")!
     private static let spoonID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A4")!
 
-    /// Demo 乐团。想换成真实照片，就在 Assets.xcassets 里加名为 demo_cup、demo_keys、
-    /// demo_book、demo_spoon 的图片；在那之前显示图标。
+    /// Demo 乐团使用透明物体图片和内置物品录音；副本共享相同素材。
     /// 用同名的真实录音替换 Resources 里的 WAV 文件即可。
     static var demo: Orchestra {
         Orchestra(
@@ -137,14 +178,30 @@ struct Orchestra: Identifiable, Codable {
                 SoundObject(id: spoonID, name: "Spoon", colorIndex: 3, photoFile: "demo_spoon",
                             soundFile: "demo_spoon.wav", symbol: "fork.knife", isBundled: true)
             ],
-            strokes: Stroke.fromNotes(objectID: bookID, notes: [0, 4, 8, 12].map { Note(step: $0, pitchIndex: 0) })
-                + Stroke.fromNotes(objectID: cupID, notes: [
-                    Note(step: 2, pitchIndex: 2), Note(step: 3, pitchIndex: 3), Note(step: 4, pitchIndex: 4),
-                    Note(step: 6, pitchIndex: 3), Note(step: 10, pitchIndex: 2), Note(step: 11, pitchIndex: 1),
-                    Note(step: 14, pitchIndex: 2)
+            // Original two-bar call-and-response, 108 BPM. Cup carries the
+            // pentatonic hook; short paired notes draw little rising/falling gestures.
+            // Leave rests for the recorded objects' natural decays.
+            strokes: Stroke.fromNotes(objectID: cupID, notes: [
+                    Note(step: 0, pitchIndex: 2),
+                    Note(step: 3, pitchIndex: 3), Note(step: 4, pitchIndex: 4),
+                    Note(step: 7, pitchIndex: 3), Note(step: 8, pitchIndex: 2),
+                    Note(step: 10, pitchIndex: 1),
+                    Note(step: 14, pitchIndex: 2), Note(step: 15, pitchIndex: 3),
+                    Note(step: 16, pitchIndex: 4),
+                    Note(step: 19, pitchIndex: 5), Note(step: 20, pitchIndex: 4),
+                    Note(step: 23, pitchIndex: 3), Note(step: 24, pitchIndex: 2),
+                    Note(step: 26, pitchIndex: 1), Note(step: 28, pitchIndex: 0)
                 ])
-                + Stroke.fromNotes(objectID: keysID, notes: [6, 14].map { Note(step: $0, pitchIndex: 2) }),
-            isDemo: true
+                + Stroke.fromNotes(objectID: bookID, notes:
+                    [0, 8, 14, 16, 24].map { Note(step: $0, pitchIndex: 0) })
+                + Stroke.fromNotes(objectID: keysID, notes:
+                    [4, 12, 20, 28].map { Note(step: $0, pitchIndex: 0) })
+                + Stroke.fromNotes(objectID: spoonID, notes: [
+                    Note(step: 6, pitchIndex: 0), Note(step: 12, pitchIndex: 0),
+                    Note(step: 22, pitchIndex: 0), Note(step: 30, pitchIndex: 0)
+                ]),
+            isDemo: true,
+            tempo: 108
         )
     }
 }
