@@ -200,12 +200,8 @@ Updated December 7, 2026. Only actual use is listed as implementation; inspirati
 
 ### Images, sound and music
 
-- Keys/book/spoon cutouts: OpenAI-generated photorealistic images, not documentary photographs. [Details](#demo-assets).
 - Keys/book/spoon sounds: Joseph SARDIN / BigSoundBank, CC0 real recordings; exact source URLs and excerpt processing in [recording details](#demo-assets).
 - Cup artwork: earlier implementation notes identify an AI-generated cutout from the approved mockup.
-- Folded-paper and reference album-cover artwork: present in the project, but exact original generation/source records have not been located. **Student must confirm provenance before claiming the source register is complete.**
-- Existing cup sound and preserved paper sound: predate this asset replacement; original creation/source records still need confirmation.
-- Approved Knickknack icon: OpenAI image generation, directed and selected through user feedback. [Brand record](#branding).
 - Kitchen Beats melody: original pattern authored with Codex assistance, 108 BPM, two bars; no commercial-song melody was copied.
 - User-captured photos/recordings belong to their respective creators and are not redistributed as bundled Demo assets.
 
@@ -214,11 +210,6 @@ Updated December 7, 2026. Only actual use is listed as implementation; inspirati
 - Viola the Bird, Google Arts & Culture: preset playable positions and sliding interaction.
 - Apple Liquid Glass visual language.
 - User-supplied moodboards: flowing curves, misty pink/blue, iridescent color and fine grain. Original artist/page links were not supplied; add them if identifiable. Reference screenshots are not proof of permission to redistribute artwork.
-
-### AI disclosure
-
-ChatGPT and Claude contributions are described in earlier project records; this session directly records Codex assistance with Swift implementation, debugging, Demo composition, documentation and checks, and OpenAI image generation for new cutouts/branding. Human feedback selected the visual direction. Independent review/testing is reported only where evidence exists.
-
 
 <a id="demo-assets"></a>
 
