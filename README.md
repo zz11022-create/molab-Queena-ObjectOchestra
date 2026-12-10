@@ -24,8 +24,6 @@ This README contains the complete project documentation, including setup, testin
 - [Sources and attribution](#sources)
 - [Demo images and recorded sound sources](#demo-assets)
 - [Logo and app identity](#branding)
-- [Final presentation and demo plan](#presentation)
-- [Week 13 progress, problems, plans and questions](#week13)
 - [Visual implementation record](#implementation-history)
 - [Detailed design and interaction audit](#design-audit)
 - [Original Week 10 proposal](#week10)
@@ -209,13 +207,11 @@ Updated December 7, 2026. Only actual use is listed as implementation; inspirati
 
 - Viola the Bird, Google Arts & Culture: preset playable positions and sliding interaction.
 - Apple Liquid Glass visual language.
-- User-supplied moodboards: flowing curves, misty pink/blue, iridescent color and fine grain. Original artist/page links were not supplied; add them if identifiable. Reference screenshots are not proof of permission to redistribute artwork.
 
 <a id="demo-assets"></a>
 
 ## Demo images and recorded sound sources
 
-Keys, book and spoon images are AI-generated photorealistic transparent cutouts, created for Knickknack using OpenAI image generation. They are not documentary photographs. Cup artwork is unchanged.
 
 ### Recorded sound sources
 
@@ -271,74 +267,8 @@ Cup sound remains unchanged. `demo_paper.wav` preserves the previous paper sound
 
 Approved logo: dreamy warm ivory/peach double-k, diffused edges, cool blue/mint/lavender and milky-white background, shared fine grain, no embossing or shadow.
 
-- `Branding/Knickknack/knickknack-logo-approved.png`: unchanged 1254 × 1254 approved artwork, generated with the built-in image generation tool.
-- App icon: `ObjectOrchestra/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, resized to 1024 × 1024, opaque PNG.
-- Display name and permission copy: Knickknack (Debug and Release).
-- Internal target and bundle identifier remain unchanged to preserve installed app identity and data.
-
 
 <a id="presentation"></a>
-
-## Final presentation and demo plan
-
-Suggested 4–5 minute structure; adjust to the teacher's actual time limit.
-
-| Time | Show | Talking point |
-|---|---|---|
-| 0:00–0:30 | Name/icon and a cup/keys | Knickknack turns small everyday objects into playable instruments. |
-| 0:30–1:00 | Play screen | Start with familiar sounds instead of a professional music interface. |
-| 1:00–2:00 | Capture a photo and short sound | The object becomes the instrument; photo and audio stay together. |
-| 2:00–3:00 | Draw and play | Horizontal position becomes time, vertical position becomes pitch; show the original Kitchen Beats loop. |
-| 3:00–3:30 | Save and Library | Collections become albums; saved copies preserve the user's work. |
-| 3:30–4:30 | Implementation and reflection | SwiftUI, Vision, AVFoundation/AudioKit; one concrete challenge, AI/source disclosure, current limitations and next steps. |
-
-### Live demo sequence
-
-Before presenting, charge the phone, verify output volume, pre-grant permissions and prepare a quiet object. Keep Kitchen Beats available as a fallback if recording conditions are poor. Demonstrate: Play → add one object → Draw → Save → Library. Do not delete existing user albums to reset the demo.
-
-### Backup recording — pending
-
-Record the same flow on the actual device and check that the audio is captured. The repository does not yet contain this recording. Avoid showing personal photos or notifications.
-
-### Closing slide content
-
-Sources: AudioKit, Pow, Inferno, Lucide, class JSON helper, Joseph SARDIN/BigSoundBank, and disclosed AI assistance. Link to [the sources section](#sources). State remaining testing/provenance gaps accurately; do not claim App Store release or completed peer testing.
-
-
-<a id="week13"></a>
-
-## Week 13 progress, problems, plans and questions
-
-Draft for the student to copy to the course Wiki; no Wiki changes are made automatically.
-
-### Progress
-
-- Implemented native Play, Draw, capture and album-style Library screens.
-- Renamed the app Knickknack and integrated the approved icon and pastel visual direction.
-- Added transparent object imagery and real CC0 keys/book/spoon sounds.
-- Added an original four-object, two-bar 108 BPM Demo.
-- Verified a local Debug iOS Simulator build and model checks; prepared documentation, credits and a testing guide.
-
-### Problems
-
-Background movement needs a real-device visual check. Independent peer testing and a clean setup on another Mac are pending. Some older image/audio source records still need confirmation. Historical prototype screenshots do not prove every current interaction works.
-
-### Plans
-
-Run the peer test, fix observed issues, complete source provenance, record the demo and prepare the final presentation. Submit a tracked repository revision and verify the instructor can access it.
-
-### Questions
-
-What presentation duration and submission format should we use? Is an installed-device/Xcode handoff sufficient for peer testing, or is a TestFlight build expected?
-
-### Links
-
-Repository: https://github.com/zz11022-create/molab-Queena-ObjectOchestra
-
-Use this root README as the project documentation link.
-
-
-<a id="implementation-history"></a>
 
 ## Visual implementation record
 
