@@ -161,16 +161,6 @@ Use an iPhone with the developer's build installed, or follow the README to run 
 
 Updated December 10, 2026. Repository: https://github.com/zz11022-create/molab-Queena-ObjectOchestra
 
-| Teacher requirement | Evidence / status |
-|---|---|
-| Project documentation | All project documentation is consolidated into this root README; historical proposals are retained below. |
-| All sources | [the sources section](#sources) consolidates code, sound, image and AI records. Older paper/cover images and cup/paper audio provenance still need confirmation. |
-| Lessons learned | [the reflection section](#reflection) provides development-grounded lessons; student personalization pending. |
-| Next steps | Current limitations and prioritized future work documented in PRD and reflection. |
-| Buildable app | Debug iOS Simulator build passed again December 9 with Xcode 27 and a separate DerivedData directory. An independent checkout of the designated repository also built with a separate DerivedData directory on the same Mac. No claim of a different-machine, Release signing or App Store verification. |
-| Testable by another person | Xcode setup and [the testing section](#testing) supplied. Actual peer test and physical-device edge cases pending. |
-| Final presentation | [the presentation section](#presentation) includes timed outline and live-demo sequence. Backup video and presentation rehearsal pending. |
-| Wiki update | [the week13 section](#week13) prepared. User requested to post the link manually; Wiki untouched. |
 
 ### Repeat the model checks
 
@@ -190,14 +180,6 @@ xcodebuild -project ObjectOrchestra.xcodeproj -scheme ObjectOrchestra -sdk iphon
 ```
 
 The authoring machine has cached dependencies/toolchains. Follow README setup for a new machine and record its results separately.
-
-### Before handing in
-
-- Confirm older asset provenance in [the sources section](#sources).
-- Ask a peer to execute [the testing section](#testing) and fill in observations.
-- Check background visibility and recording/permission recovery on an iPhone.
-- Rehearse and record the demonstration.
-- Copy the published repository URL and Week 13 draft to the personal course Wiki.
 
 
 <a id="reflection"></a>
