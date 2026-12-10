@@ -70,9 +70,7 @@ In line with the course AI policy, this project was made with AI tools. I set th
 
 | Tool | What it helped with |
 |---|---|
-| ChatGPT | First draft of the product requirements (PRD). |
-| Claude (Anthropic) | PRD revision; Play/Draw interaction and glass visual design; early app-icon concepts; AudioKit integration; debugging silent audio on device (AudioKit sampler file naming, MIDI receiver background-audio permission); Vision subject cut-out; Chinese code comments; App Store readiness review; final presentation slides. |
-| OpenAI Codex | Later implementation and redesign, documentation, build verification and model checks. |
-| OpenAI image generation | Approved Knickknack logo and the demo object cut-outs. |
+| Claude (Anthropic) | Play/Draw interaction and glass visual design; AudioKit integration; debugging silent audio on device (AudioKit sampler file naming, MIDI receiver background-audio permission); Vision subject cut-out; App Store readiness review. |
+| OpenAI Codex | Later implementation, build verification and model checks. |
 
 I reviewed the suggestions and tried playing, recording and the Draw loop on my own iPhone during development. A full device pass and peer testing are tracked in Docs/TESTING.md, and all sources are listed in Docs/SOURCES.md.
