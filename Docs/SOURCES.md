@@ -26,7 +26,6 @@ Updated December 7, 2026. Only actual use is listed as implementation; inspirati
 ## Design inspiration
 
 - Viola the Bird, Google Arts & Culture: preset playable positions and sliding interaction.
-- Culet, Olivia Qiu: earlier project notes cite type/spacing references; https://github.com/OliviaQiu779/molab-olivia-live-activity . The classmate's logo was discussed as a refinement reference, not used as Knickknack's icon.
 - Apple Liquid Glass visual language.
 - User-supplied moodboards: flowing curves, misty pink/blue, iridescent color and fine grain. Original artist/page links were not supplied; add them if identifiable. Reference screenshots are not proof of permission to redistribute artwork.
 
