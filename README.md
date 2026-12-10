@@ -143,7 +143,7 @@ Background movement needs a physical-device visual pass. Verify keyboard, permis
 
 ### Get access
 
-Use an iPhone with the developer's build installed, or follow the README to run from Xcode. A simulator supports the bundled Demo, but it does not replace physical camera/microphone testing. No TestFlight link is currently documented. For a code handoff, include the full Xcode project, assets, audio and Package.resolved.
+Use an iPhone with the developer's build installed, or follow the README to run from Xcode. A simulator supports the bundled Demo, but it does not replace physical camera/microphone testing.
 
 ### Five-minute core test
 
